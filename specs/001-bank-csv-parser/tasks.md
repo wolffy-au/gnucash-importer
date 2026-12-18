@@ -181,13 +181,13 @@ in `tests/fixtures/parser-test-formats.toml` reads `parser-no-account-no-balance
 
 **Purpose**: Success criteria that span stories, docs and the gates
 
-- [ ] T046 [P] Add a performance test in tests/test_cli.py that generates a 5,000-row synthetic export in `tmp_path` and asserts it is read and summarised in under 5 s, excluding the book load (SC-005)
-- [ ] T047 [P] Add a test in tests/test_formats.py that the shipped formats file, src/gnucash_importer/, tests/fixtures/, README.md and specs/ contain no bank name (FR-016). The test holds only SHA-256 hashes of lower-cased bank names, never the names themselves, and compares them with the hash of each lower-cased word in the scanned files; a failure names the file and line, not the word
-- [ ] T048 [P] Document the `read` command, the formats file and the exit codes in README.md, linking contracts/cli.md and contracts/formats-file.md
-- [ ] T049 Run every scenario in specs/001-bank-csv-parser/quickstart.md and fix any difference between actual and expected output
-- [ ] T050 Check coverage: 100% lines and branches for src/gnucash_importer/parsers/, mapping.py, summary.py and book.py, and the 80% overall gate, with `poetry run pytest`; add missing negative cases where short
-- [ ] T051 Run `bash scripts/pre_commit_checks.sh` and `bash scripts/pre_push_checks.sh` (ruff, strict mypy, pytest, coverage, no-financial-data check, pip-audit) and fix every finding
-- [ ] T052 Re-check the plan diagrams against the code (diagrams/component-modules.puml, diagrams/package-layout.puml, diagrams/class-design.puml); update, validate and re-render any that drifted
+- [X] T046 [P] Add a performance test in tests/test_cli.py that generates a 5,000-row synthetic export in `tmp_path` and asserts it is read and summarised in under 5 s, excluding the book load (SC-005)
+- [X] T047 [P] Add a test in tests/test_formats.py that the shipped formats file, src/gnucash_importer/, tests/fixtures/, README.md and specs/ contain no bank name (FR-016). The test holds only SHA-256 hashes of lower-cased bank names, never the names themselves, and compares them with the hash of each lower-cased word in the scanned files; a failure names the file and line, not the word
+- [X] T048 [P] Document the `read` command, the formats file and the exit codes in README.md, linking contracts/cli.md and contracts/formats-file.md
+- [X] T049 Run every scenario in specs/001-bank-csv-parser/quickstart.md and fix any difference between actual and expected output
+- [X] T050 Check coverage: 100% lines and branches for src/gnucash_importer/parsers/, mapping.py, summary.py and book.py, and the 80% overall gate, with `poetry run pytest`; add missing negative cases where short
+- [X] T051 Run `bash scripts/pre_commit_checks.sh` and `bash scripts/pre_push_checks.sh` (ruff, strict mypy, pytest, coverage, no-financial-data check, pip-audit) and fix every finding
+- [X] T052 Re-check the plan diagrams against the code (diagrams/component-modules.puml, diagrams/package-layout.puml, diagrams/class-design.puml); update, validate and re-render any that drifted
 
 ---
 

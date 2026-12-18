@@ -84,8 +84,8 @@ design class diagram.
   account numbers.
 - **No bank name** (FR-016): the test that guards it holds only SHA-256 hashes of lower-cased
   bank names, never the names, and hashes each word of the files it scans.
-- **Packaging**: `formats.toml` is package data (`[tool.poetry] include`), loaded with
-  `importlib.resources`.
+- **Packaging**: `formats.toml` sits inside the package, so Poetry puts it in the wheel with
+  no extra setting (checked with `poetry build`); it is loaded with `importlib.resources`.
 
 ## Project Structure
 

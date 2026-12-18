@@ -1,3 +1,5 @@
+import hashlib
+import re
 from pathlib import Path
 
 import pytest
@@ -296,3 +298,73 @@ def test_a_named_format_reports_the_missing_columns() -> None:
     fmt = FormatRegistry.load(TEST_FORMATS).get("signed-no-account")
     assert fmt is not None
     assert fmt.missing_columns(["Posted", "Amount"]) == ("Description", "Type")
+
+
+# --- Polish: no bank is named in the product (FR-016) -------------------------------------
+
+REPO = Path(__file__).parents[1]
+# SHA-256 of lower-cased bank names (one to three words), never the names themselves, so this
+# test does not name the banks it guards against. Add a name by hashing it in lower case.
+BANK_NAME_HASHES = frozenset(
+    {
+        "69a0ef4ddf50fcb2446377ffab57aceaf0d85ea56c9799f04b33e4781b01221d",
+        "4422481ff3b6c2a1c350466593313d7364f45be298db10bbfce13a4c1563a8d2",
+        "12222831a70f9bbdb453660cc155b07f0946a139ff0f5bc1bc4177fb9797ed13",
+        "4e5b2e7d6119383fafbe213b63421fcb743c915cc9037a73bed604cee4c6a52b",
+        "200d6dbc09aebe2fbc6eac7a10271aae1b51fe15b057fba1e615311ba66dea72",
+        "3a0aa387f35156c20bf4c1c5521f907214eab1eb787b2bc07c6480b6e8e402f6",
+        "048ebfab88102e8ee88b595b11cdbea988873da0f963541fa4734530d5b0220b",
+        "499fb7a6d57dbe5dbe76fcde45ebd05c1a83ec9ee1d45a9d4ab4a6387d44c94d",
+        "ac240d97bab195f5f52c18f2b683003a5a4dbf0d3ea78306209f64d4a7aaee94",
+        "97d4805abb31c74d4d5784d4cc3374729f82186ea6eef2594ece3c43a61697ac",
+        "9e3f98cbf69d9c021eb31c0e683d82a93ee4f7892cd09d9c371b0d665aaa18a7",
+        "5b3cccf643b91a1684f7c6120e573dcfad3a44f0191ff6b84464ce906693cdb0",
+        "514f484bb47a76d1603f7d55ea431479347eb3b81336ffdcd2cbe6af3973f6f5",
+        "32b7e08a72b71cce26e5cd1ddc08876b772e5f2d20ab0c9b618facb5116d5820",
+        "e04e3ba78ab679e59b1928a89ef7350dae2695654fc0c08bdeed7783db7e03d7",
+        "ce749e840dcada0f9196edd49327ae5b3ab16f1d0405e72c1cb7d62b04538a42",
+        "4b1f6f530975ef68d8f30d663efe02fb1e20ca2fdde8c5416ecfeb21fb881e96",
+        "91af7d847f80f22c5ef0d11588ce9bb5d10d9ba7e8f83f380f807ab3066eb289",
+    }
+)
+MAX_NAME_WORDS = 3
+SCANNED = ["src/gnucash_importer", "tests/fixtures", "README.md", "specs"]
+
+
+def _scanned_files() -> list[Path]:
+    files: list[Path] = []
+    for entry in SCANNED:
+        path = REPO / entry
+        files.extend(sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else [path])
+    return [f for f in files if "__pycache__" not in f.parts]
+
+
+def _bank_name_lines(path: Path) -> list[int]:
+    found = []
+    text = path.read_bytes().decode("utf-8", errors="replace")
+    for number, line in enumerate(text.splitlines(), 1):
+        words = re.findall(r"[a-z0-9]+", line.lower())
+        phrases = (
+            " ".join(words[start : start + size])
+            for size in range(1, MAX_NAME_WORDS + 1)
+            for start in range(len(words) - size + 1)
+        )
+        if any(hashlib.sha256(p.encode()).hexdigest() in BANK_NAME_HASHES for p in phrases):
+            found.append(number)
+    return found
+
+
+def test_the_hash_check_finds_a_listed_name(tmp_path: Path) -> None:
+    # "ing" is one of the listed names; the check matches whole words, not parts of words.
+    path = tmp_path / "sample.txt"
+    path.write_text("nothing here\nan ING account\nstring\n", encoding="utf-8")
+    assert _bank_name_lines(path) == [2]
+
+
+def test_no_bank_is_named_in_code_fixtures_docs_or_the_formats_file() -> None:
+    files = _scanned_files()
+    assert REPO / "src/gnucash_importer/formats.toml" in files
+    found = [
+        f"{path.relative_to(REPO)}:{line}" for path in files for line in _bank_name_lines(path)
+    ]
+    assert found == [], "a bank is named at: " + ", ".join(found)
