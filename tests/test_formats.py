@@ -196,6 +196,12 @@ money_out = "negative"
         ),
         (
             'date_format = "%d/%m/%Y"',
+            'date_format = "%d/%m/%Y%"',
+            'format "mine": date_format: "%d/%m/%Y%" uses an unsupported directive (%); '
+            "allowed: %d %m %Y %y %b %B",
+        ),
+        (
+            'date_format = "%d/%m/%Y"',
             'date_format = "%d/%m/%Y %z"',
             'format "mine": date_format: "%d/%m/%Y %z" uses a time directive (%z); only date '
             "directives are allowed",

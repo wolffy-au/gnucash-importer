@@ -242,6 +242,55 @@ def test_signed_money_out_positive_flips_the_sign(tmp_path: Path, signed: Export
     assert row.amount == Decimal("-42.10")
 
 
+@pytest.mark.parametrize(
+    ("row", "field"),
+    [
+        ("000111222333,05/11/2026,A,-12.50,,100.00,,", "Debit Amount"),
+        ("000111222333,05/11/2026,A,,-12.50,100.00,,", "Credit Amount"),
+    ],
+)
+def test_a_negative_debit_or_credit_is_a_problem(
+    tmp_path: Path, fmt: ExportFormat, row: str, field: str
+) -> None:
+    parsed = read_export(_write(tmp_path, HEADER + row + "\n"), fmt)
+    assert parsed.rows == ()
+    (problem,) = parsed.problems
+    assert (problem.field, problem.message) == (
+        field,
+        ('"-12.50" is negative; debit and credit amounts are written without a minus sign'),
+    )
+
+
+def test_an_empty_account_value_is_a_problem(tmp_path: Path, fmt: ExportFormat) -> None:
+    parsed = read_export(_write(tmp_path, HEADER + " ,05/11/2026,A,1.00,,1.00,,\n"), fmt)
+    assert parsed.rows == ()
+    (problem,) = parsed.problems
+    assert (problem.line, problem.field, problem.message) == (2, "Bank Account", "is empty")
+
+
+def test_a_field_over_the_csv_size_limit_is_a_problem(tmp_path: Path, fmt: ExportFormat) -> None:
+    long_row = "000111222333,05/11/2026," + "x" * 200_000 + ",1.00,,1.00,,"
+    parsed = read_export(_write(tmp_path, HEADER + long_row + "\n"), fmt)
+    (problem,) = parsed.problems
+    assert problem.line == 2
+    assert problem.message.startswith("not readable as CSV: field larger than field limit")
+
+
+def test_a_header_over_the_csv_size_limit_is_a_data_error(tmp_path: Path) -> None:
+    with pytest.raises(DataError, match="not readable as CSV"):
+        read_header(_write(tmp_path, "x" * 200_000 + "\n"))
+
+
+def test_read_export_reports_a_header_over_the_csv_size_limit(
+    tmp_path: Path, fmt: ExportFormat
+) -> None:
+    parsed = read_export(_write(tmp_path, "x" * 200_000 + "\n"), fmt)
+    (problem,) = parsed.problems
+    assert problem.line == 1
+    assert problem.message.startswith("not readable as CSV: field larger than field limit")
+    assert parsed.rows == ()
+
+
 def test_no_account_or_balance_column_gives_none(fixtures_dir: Path, signed: ExportFormat) -> None:
     rows = read_export(fixtures_dir / "parser-no-account-no-balance.csv", signed).rows
     assert all(row.account_value is None and row.balance is None for row in rows)

@@ -287,7 +287,7 @@ class _FormatsFile:
                     "are allowed",
                 )
                 return
-            if directive not in _ALLOWED_DATE_DIRECTIVES:
+            if not directive or directive not in _ALLOWED_DATE_DIRECTIVES:
                 allowed = " ".join(f"%{d}" for d in _ALLOWED_DATE_DIRECTIVES)
                 self._problem(
                     field,

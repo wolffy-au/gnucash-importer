@@ -57,7 +57,11 @@ def read_header(path: Path) -> tuple[str, ...]:
     text = _read_text(path)
     if isinstance(text, Problem):
         raise DataError([text])
-    return _header(csv.reader(io.StringIO(text, newline="")))
+    reader = csv.reader(io.StringIO(text, newline=""))
+    try:
+        return _header(reader)
+    except csv.Error as error:
+        raise DataError([_csv_problem(path, reader, error)]) from error
 
 
 def read_export(path: Path, fmt: ExportFormat) -> ParsedExport:
@@ -66,7 +70,10 @@ def read_export(path: Path, fmt: ExportFormat) -> ParsedExport:
     if isinstance(text, Problem):
         return _failed(path, text)
     reader = csv.reader(io.StringIO(text, newline=""))
-    header = _header(reader)
+    try:
+        header = _header(reader)
+    except csv.Error as error:
+        return _failed(path, _csv_problem(path, reader, error))
     if not header:
         return _failed(path, Problem("the file is empty; format not recognised", file=path))
     missing = fmt.missing_columns(header)
@@ -76,14 +83,17 @@ def read_export(path: Path, fmt: ExportFormat) -> ParsedExport:
     columns = {name: index for index, name in enumerate(header)}
     rows: list[ExportRow] = []
     problems: list[Problem] = []
-    for line, cells in _records(reader):
-        values = {name: cells[i] if i < len(cells) else "" for name, i in columns.items()}
-        row = _RowReader(path, line, values, fmt)
-        parsed = row.parse()
-        if parsed is None:
-            problems.extend(row.problems)
-        else:
-            rows.append(parsed)
+    try:
+        for line, cells in _records(reader):
+            values = {name: cells[i] if i < len(cells) else "" for name, i in columns.items()}
+            row = _RowReader(path, line, values, fmt)
+            parsed = row.parse()
+            if parsed is None:
+                problems.extend(row.problems)
+            else:
+                rows.append(parsed)
+    except csv.Error as error:  # e.g. a field over the csv module's size limit
+        problems.append(_csv_problem(path, reader, error))
     return ParsedExport(file=path, rows=tuple(rows), problems=tuple(problems))
 
 
@@ -97,6 +107,10 @@ def _read_text(path: Path) -> str | Problem:
             "save the export as UTF-8",
             file=path,
         )
+
+
+def _csv_problem(path: Path, reader: "_csv.Reader", error: csv.Error) -> Problem:
+    return Problem(f"not readable as CSV: {error}", file=path, line=reader.line_num)
 
 
 def _failed(path: Path, problem: Problem) -> ParsedExport:
@@ -133,6 +147,8 @@ class _RowReader:
         row_date = self._date()
         amount = self._amount()
         balance = self._number(fmt.balance_column) if fmt.balance_column else None
+        if fmt.account_column is not None and not self.values[fmt.account_column].strip():
+            self._problem(fmt.account_column, "is empty")
         if row_date is None or amount is None or self.problems:
             return None
         return ExportRow(
@@ -181,10 +197,16 @@ class _RowReader:
                 f"{rule.debit_column}/{rule.credit_column}", f"{state}; exactly one must be"
             )
             return None
-        if debit:
-            value = self._number(rule.debit_column)
-            return -value if value is not None else None
-        return self._number(rule.credit_column)
+        column = rule.debit_column if debit else rule.credit_column
+        value = self._number(column)
+        if value is not None and value < 0:
+            self._problem(
+                column,
+                f'"{self.values[column].strip()}" is negative; debit and credit amounts are '
+                "written without a minus sign",
+            )
+            return None
+        return -value if debit and value is not None else value
 
     def _number(self, column: str) -> Decimal | None:
         text = self.values[column].strip()
