@@ -4,11 +4,13 @@ import pytest
 
 from fixtures import parser_book as pb
 from gnucash_importer.book import BookAccounts, load_book_accounts
+from gnucash_importer.errors import DataError
 from gnucash_importer.mapping import (
     MappingOutcome,
     MappingSource,
     last4,
     resolve_account,
+    resolve_named,
 )
 from gnucash_importer.models import BookAccount
 
@@ -155,3 +157,33 @@ def test_codes_without_digits_never_match_by_suffix() -> None:
     letters = _account("l", "Assets:Letters", "N/A")
     accounts = BookAccounts(by_guid={"l": letters}, csv_account_map={})
     assert resolve_account("000111222333", accounts).outcome is MappingOutcome.SKIPPED
+
+
+# --- User story 4: the named account for a format with no account column ------------------
+
+
+def test_a_named_account_resolves_by_full_name(accounts: BookAccounts) -> None:
+    mapping = resolve_named("Assets:Bank:Everyday", accounts)
+    assert mapping.outcome is MappingOutcome.RESOLVED
+    assert mapping.source is MappingSource.NAMED
+    assert mapping.last4 is None
+    assert mapping.account is not None and mapping.account.guid == pb.EVERYDAY_GUID
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        (None, "--account: this format has no account column; name the GnuCash account"),
+        ("Assets:Nope", '--account: "Assets:Nope" is not an account in the book'),
+        (
+            "Assets:Bank",
+            '--account: "Assets:Bank" is a placeholder account that cannot hold transactions',
+        ),
+    ],
+)
+def test_a_missing_unknown_or_placeholder_named_account_is_a_data_error(
+    accounts: BookAccounts, name: str | None, expected: str
+) -> None:
+    with pytest.raises(DataError) as caught:
+        resolve_named(name, accounts)
+    assert str(caught.value) == expected

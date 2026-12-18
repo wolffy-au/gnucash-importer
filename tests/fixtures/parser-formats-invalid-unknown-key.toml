@@ -1,0 +1,12 @@
+[[format]]
+name = "mine"
+date_column = "Date"
+narrative_column = "Narrative"
+date_format = "%d/%m/%Y"
+row_order = "newest-first"
+colour = "blue"
+
+[format.amount]
+style = "debit-credit"
+debit_column = "Out"
+credit_column = "In"

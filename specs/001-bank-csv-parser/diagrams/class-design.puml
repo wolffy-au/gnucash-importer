@@ -37,9 +37,10 @@ package parsers.formats {
   class FormatRegistry <<frozen>> {
     source : str
     formats : tuple[ExportFormat, ...]
+    names : tuple[str, ...]
     load(path | None) : FormatRegistry
-    recognise(header) : ExportFormat
-    get(name) : ExportFormat
+    recognise(header, file) : ExportFormat
+    get(name) : ExportFormat | None
   }
 }
 package parsers.csv_export {
