@@ -6,6 +6,41 @@ approval), skips duplicates, and writes the result into a GnuCash book.
 **Status:** reading and checking exports works (`read`). Categorisation, duplicate detection
 and writing to the book are later features.
 
+## Installing
+
+Install the tool on the computer that holds your GnuCash book, so it reads (and later
+writes) the book in place. It needs [uv](https://docs.astral.sh/uv/); uv fetches Python 3.12
+if the computer does not have it.
+
+```powershell
+winget install astral-sh.uv        # Windows; see the uv docs for macOS and Linux
+```
+
+Then install a tagged release, either from GitHub (the repository is private, so the
+computer needs GitHub access: an SSH key on your account, or `gh auth login`):
+
+```powershell
+uv tool install "git+ssh://git@github.com/wolffy-au/gnucash-importer@v0.1.0"
+```
+
+or from the wheel attached to the
+[GitHub release](https://github.com/wolffy-au/gnucash-importer/releases), with no GitHub
+access needed on that computer:
+
+```powershell
+uv tool install .\gnucash_importer-0.1.0-py3-none-any.whl
+```
+
+To upgrade, install the newer tag or wheel the same way with `--force`. Run it with your own
+paths, quoting any that contain spaces:
+
+```powershell
+gnucash-importer read "$HOME\Downloads\export.csv" --book "$HOME\Documents\Home.gnucash"
+```
+
+`read` only reads, so it is safe while GnuCash has the book open. Later features that write to
+the book will need GnuCash closed first.
+
 ## Reading exports
 
 ```sh
