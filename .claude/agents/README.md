@@ -1,0 +1,47 @@
+# Agents
+
+Catalog of the subagents in this repo, tracked in git under `.claude/agents/`
+(the `.claude/` directory is otherwise git-ignored local state — see
+`.gitignore`). Each is a single Markdown file with YAML frontmatter (`name`,
+`description`, `tools`, `model`) followed by its instructions. Claude Code
+exposes each by its `name`.
+
+Ported from [frictionless-architect](https://github.com/wolffy-au/frictionless-architect)'s
+`.claude/agents/` and adapted to this repo. When an agent there improves, port the
+change here deliberately rather than copying the file over: paths, gates and scopes
+differ.
+
+## Maintenance agents
+
+| Agent | Writes? | Purpose |
+|-------|---------|---------|
+| `commit-auditor` | read-only | Audit a branch's commits against Conventional Commits + repo conventions; per-commit report with corrected messages. Paired skill: `commit-message`. |
+| `quality-uplift` | branch + PR | Fix SonarCloud-class quality issues (complexity, duplication, dead code, type gaps) locally before CI. Can consume a SonarCloud issue list. |
+| `coverage-uplift` | branch + PR | Incrementally raise `pytest` coverage toward the 80% gate with real positive/negative tests. |
+| `acceptance-author` (**dormant**: needs `behave`) | branch + PR | Transcribe a story/ticket/spec's acceptance criteria into `behave` scenarios kept close to verbatim, wire the steps, keep a criterion→scenario map. Owns `tests/features/`. |
+| `docs-uplift` | branch + PR | Resync docstrings, README/quickstart/feature guides, and the architecture model + generated PlantUML/C4/ArchiMate diagrams with the code. |
+| `vulnerability-remediator` | branch + PR | Resolve Dependabot / Snyk / SonarCloud security findings; bump or pin fixed versions, patch vulnerable code, verify gates. |
+| `refactor-analyst` | read-only | Whole-codebase structural assessment vs `ARCHITECTURE.md` / `AGENTS.md`; prioritised recommendations, no code changes. |
+| `spec-alignment` | read-only | Traceability gap report: code vs `specs/**`, constitution. |
+| `release-runner` | branch + tag + release | Run `RELEASE.md` end to end: gates, `cz bump`, tag, GitHub release, merge back. Stops on any red gate. Has no `Agent` tool: it hands back the agents it needs for the calling session to dispatch. |
+| `wiki-maintenance` (**dormant**: needs `wiki/`) | audit-only by default | Audit the generated wiki: stale pages, unmatched or uncovered `sources.yaml` globs, index links, dead citations, oversized pages. When a session asks, fixes chosen findings through `wiki-librarian`, never by hand-editing pages. |
+
+The write-capable agents push a branch, open a PR against `main`, then watch CI
+(`.github/workflows/ci.yml`) and iterate on the same branch until every check is green —
+CI gates (ruff, mypy, pytest with the 80% coverage gate, pip-audit; Snyk and SonarQube are local-only)
+routinely surface things the local pass misses.
+
+> **Adapted for gnucash-importer.** Agents were ported from sdd-cash-manager. Each ported agent
+> carries an "Applicability" note where its original assumed infrastructure this repo lacks
+> (ArchiMate model, wiki, behave, FastAPI layers). `scripts/*_weekly.sh` launchers were not
+> ported; invoke agents directly.
+They mark the PR ready but **never merge** — that stays a human decision. They hand back
+early only when a failure is outside their remit (unrelated flake, missing secret).
+`release-runner` pushes the tag and creates the release only after an explicit go-ahead.
+
+## Conventions
+
+- Toolchain is **Poetry** for the project (uv is only used to install the Specify CLI).
+- Commit messages follow the `commit-message` skill's `references/standard.md`.
+- Working branches: `feature/**` or `bugfix/**` (CI runs via their PRs; see `.github/workflows/ci.yml`).
+  Never work directly on `main`.

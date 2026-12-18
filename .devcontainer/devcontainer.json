@@ -1,0 +1,62 @@
+{
+    "name": "GnuCashImporter",
+    "image": "mcr.microsoft.com/devcontainers/python:3.12-trixie",
+    "init": true,
+    "remoteUser": "devcontainer",
+    "updateRemoteUserUID": true,
+    "features": {
+        "ghcr.io/devcontainers/features/common-utils:2": {
+            "installZsh": true,
+            "installOhMyZsh": true,
+            "installOhMyZshConfig": true,
+            "upgradePackages": true
+        },
+        "ghcr.io/devcontainers/features/git:1": { "ppa": true, "version": "latest" },
+        "ghcr.io/devcontainers/features/node:1": { "version": "lts" },
+        "ghcr.io/devcontainers/features/github-cli:1": {}
+    },
+    "mounts": [
+        "source=python-cache,target=/home/devcontainer/.cache,type=volume",
+        "source=node-cache,target=/home/devcontainer/.npm,type=volume",
+        "source=claude-code-config,target=/home/devcontainer/.claude,type=volume"
+    ],
+    "onCreateCommand": "sudo chown -R devcontainer:devcontainer /home/devcontainer/.cache /home/devcontainer/.npm /home/devcontainer/.claude",
+    "postCreateCommand": "sudo chown -R ${containerUser}:${containerUser} ${containerWorkspaceFolder} && bash .devcontainer/post-create.sh",
+    "postStartCommand": "git config --global --replace-all --fixed-value safe.directory ${containerWorkspaceFolder} ${containerWorkspaceFolder} && git config --global --replace-all --fixed-value safe.directory '${containerWorkspaceFolder}/.claude/worktrees/*' '${containerWorkspaceFolder}/.claude/worktrees/*'",
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "charliermarsh.ruff",
+                "ms-python.vscode-mypy",
+                "ms-python.vscode-pylance",
+                "ms-python.debugpy",
+                "vivaxy.vscode-commitizen",
+                "github.vscode-github-actions",
+                "redhat.vscode-yaml",
+                "mhutchie.git-graph",
+                "jebbs.plantuml",
+                "snyk-security.snyk-vulnerability-scanner",
+                "SonarSource.sonarlint-vscode",
+                "johnpapa.vscode-peacock",
+                "GitHub.vscode-pull-request-github",
+                "Anthropic.claude-code"
+            ],
+            "settings": {
+                "git.autofetch": true,
+                "plantuml.jar": "/usr/share/plantuml/plantuml.jar",
+                "plantuml.render": "Local",
+                "chat.promptFilesRecommendations": {
+                    "speckit.constitution": true,
+                    "speckit.specify": true,
+                    "speckit.plan": true,
+                    "speckit.tasks": true,
+                    "speckit.implement": true,
+                    "speckit.analyze": true,
+                    "speckit.checklist": true,
+                    "speckit.clarify": true
+                },
+                "[python]": { "editor.defaultFormatter": "charliermarsh.ruff" }
+            }
+        }
+    }
+}

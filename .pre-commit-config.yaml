@@ -1,0 +1,63 @@
+# Install: poetry run pre-commit install --hook-type pre-commit --hook-type pre-push --hook-type commit-msg
+# pre-commit: fast, staged files | pre-push: types + tests | commit-msg: Conventional Commits
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-added-large-files
+        exclude: (^|/)poetry\.lock$
+      - id: mixed-line-ending
+
+  - repo: local
+    hooks:
+      # Run through `poetry run` so hook and poetry.lock never disagree on versions.
+      - id: ruff-check
+        name: ruff check
+        entry: poetry run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: poetry run ruff format
+        language: system
+        types: [python]
+      # Never updates the lock: fails if out of sync. Run `poetry lock` deliberately.
+      - id: poetry-lock-check
+        name: poetry.lock in sync
+        entry: poetry check --lock
+        language: system
+        pass_filenames: false
+        files: ^(pyproject\.toml|poetry\.lock)$
+      - id: mypy
+        name: mypy
+        entry: poetry run mypy src/
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+      - id: pytest
+        name: pytest
+        entry: poetry run pytest
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+
+  - repo: https://github.com/commitizen-tools/commitizen
+    rev: v4.19.4
+    hooks:
+      - id: commitizen
+        stages: [commit-msg]
+
+  # Scope list, length, case and mood rules from the commit-message standard.
+  - repo: local
+    hooks:
+      - id: commit-message-standard
+        name: commit message standard
+        entry: python scripts/check_commit_messages.py --message-file
+        language: system
+        stages: [commit-msg]
