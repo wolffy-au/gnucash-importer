@@ -1,0 +1,31 @@
+# Test formats file: the shipped default plus a second, synthetic format with no account
+# column and no balance column, to prove a new format needs no code change (SC-007).
+
+[[format]]
+name = "debit-credit-balance"
+date_column = "Date"
+narrative_column = "Narrative"
+date_format = "%d/%m/%Y"
+row_order = "newest-first"
+account_column = "Bank Account"
+balance_column = "Balance"
+category_column = "Categories"
+bank_id_column = "Serial"
+
+[format.amount]
+style = "debit-credit"
+debit_column = "Debit Amount"
+credit_column = "Credit Amount"
+
+[[format]]
+name = "signed-no-account"
+date_column = "Posted"
+narrative_column = "Description"
+date_format = "%Y-%m-%d"
+row_order = "oldest-first"
+category_column = "Type"
+
+[format.amount]
+style = "signed"
+column = "Amount"
+money_out = "negative"

@@ -1,3 +1,4 @@
+import dataclasses
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -6,7 +7,7 @@ import pytest
 
 from gnucash_importer.errors import DataError
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
-from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
+from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry, MoneyOut, SignedAmount
 
 HEADER = "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
 
@@ -206,3 +207,49 @@ def test_missing_required_columns_are_one_problem(tmp_path: Path, fmt: ExportFor
     assert problem.message.startswith("missing columns for format debit-credit-balance: ")
     assert "Bank Account" in problem.message
     assert parsed.rows == ()
+
+
+# --- User story 4: the signed amount style and absent columns ------------------------------
+
+
+@pytest.fixture
+def signed() -> ExportFormat:
+    fmt = FormatRegistry.load(Path(__file__).parent / "fixtures" / "parser-test-formats.toml").get(
+        "signed-no-account"
+    )
+    assert fmt is not None
+    return fmt
+
+
+def test_signed_money_out_negative_keeps_the_sign(fixtures_dir: Path, signed: ExportFormat) -> None:
+    parsed = read_export(fixtures_dir / "parser-no-account-no-balance.csv", signed)
+    assert parsed.problems == ()
+    assert [row.amount for row in parsed.rows] == [
+        Decimal("250.00"),
+        Decimal("-42.10"),
+        Decimal("1005.00"),
+    ]
+    assert parsed.rows[1].narrative == "GROCER, MAIN ST"
+    assert parsed.rows[0].date == date(2026, 11, 1)
+
+
+def test_signed_money_out_positive_flips_the_sign(tmp_path: Path, signed: ExportFormat) -> None:
+    flipped = dataclasses.replace(
+        signed, amount=SignedAmount(column="Amount", money_out=MoneyOut.POSITIVE)
+    )
+    path = _write(tmp_path, "Posted,Description,Amount,Type\n2026-11-01,SHOP,42.10,\n")
+    (row,) = read_export(path, flipped).rows
+    assert row.amount == Decimal("-42.10")
+
+
+def test_no_account_or_balance_column_gives_none(fixtures_dir: Path, signed: ExportFormat) -> None:
+    rows = read_export(fixtures_dir / "parser-no-account-no-balance.csv", signed).rows
+    assert all(row.account_value is None and row.balance is None for row in rows)
+    assert all(row.bank_id is None for row in rows)
+    assert rows[2].category is None and rows[0].category == "DEP"
+
+
+def test_an_empty_signed_amount_is_a_problem(tmp_path: Path, signed: ExportFormat) -> None:
+    path = _write(tmp_path, "Posted,Description,Amount,Type\n2026-11-01,SHOP,,\n")
+    (problem,) = read_export(path, signed).problems
+    assert (problem.field, problem.message) == ("Amount", "is empty")

@@ -273,3 +273,137 @@ def test_a_header_only_file_alone_finds_no_transactions(
     lines = capsys.readouterr().out.splitlines()
     assert lines[:2] == ["Format: debit-credit-balance (1 file)", f"{empty}: no transactions found"]
     assert lines[-1] == "No transactions found."
+
+
+# --- User story 4: --formats, --format and --account --------------------------------------
+
+TEST_FORMATS = FIXTURES_DIR / "parser-test-formats.toml"
+
+
+def test_naming_the_format_gives_the_same_output_as_recognising_it(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-all-accounts.csv")
+    assert main(["read", export, "--book", str(book_path)]) == 0
+    recognised = capsys.readouterr().out
+    assert main(["read", export, "--book", str(book_path), "--format", "debit-credit-balance"]) == 0
+    assert capsys.readouterr().out == recognised
+
+
+def test_a_format_with_no_account_or_balance_reads_with_a_named_account(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-no-account-no-balance.csv")
+    args = ["read", export, "--book", str(book_path), "--formats", str(TEST_FORMATS)]
+    assert main([*args, "--account", "Assets:Bank:Everyday"]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "Format: signed-no-account (1 file)"
+    assert lines[3].split() == [
+        "Assets:Bank:Everyday",
+        "-",
+        "3",
+        "2026-11-01",
+        "2026-11-07",
+        "n/a",
+        "n/a",
+    ]
+
+
+def test_a_format_with_no_account_column_needs_account(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-no-account-no-balance.csv")
+    args = ["read", export, "--book", str(book_path), "--formats", str(TEST_FORMATS)]
+    assert main(args) == 3
+    assert "--account: this format has no account column" in capsys.readouterr().err
+
+
+def test_account_with_a_format_that_has_an_account_column_is_a_usage_error(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-all-accounts.csv")
+    assert main(["read", export, "--book", str(book_path), "--account", "Assets:Bank:Bills"]) == 2
+    err = capsys.readouterr().err
+    assert err.startswith("gnucash-importer: error: --account")
+    assert "debit-credit-balance has an account column" in err
+
+
+def test_an_unknown_format_name_is_a_usage_error(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-all-accounts.csv")
+    assert main(["read", export, "--book", str(book_path), "--format", "nope"]) == 2
+    assert 'unknown format "nope"; supported formats: debit-credit-balance' in (
+        capsys.readouterr().err
+    )
+
+
+def test_a_named_format_whose_columns_are_missing_is_a_data_error(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-all-accounts.csv")
+    args = ["read", export, "--book", str(book_path), "--formats", str(TEST_FORMATS)]
+    assert main([*args, "--format", "signed-no-account", "--account", "Assets:Bank:Bills"]) == 3
+    err = capsys.readouterr().err
+    assert f"{export}: missing columns for format signed-no-account: " in err
+
+
+def test_an_unknown_header_lists_the_supported_formats(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-unknown-header.csv")
+    assert main(["read", export, "--book", str(book_path)]) == 3
+    assert capsys.readouterr().err.startswith(
+        f"{export}: header matches no supported format; supported formats: debit-credit-balance"
+    )
+
+
+def test_files_in_different_formats_are_a_data_error(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first = str(fixtures_dir / "parser-all-accounts.csv")
+    second = str(fixtures_dir / "parser-no-account-no-balance.csv")
+    args = ["read", first, second, "--book", str(book_path), "--formats", str(TEST_FORMATS)]
+    assert main(args) == 3
+    err = capsys.readouterr().err.splitlines()
+    assert (
+        err[0]
+        == f"{first}: in format debit-credit-balance; all files in a run must share one format"
+    )
+    assert (
+        err[1] == f"{second}: in format signed-no-account; all files in a run must share one format"
+    )
+
+
+def test_a_format_with_no_account_column_takes_one_file(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-no-account-no-balance.csv")
+    args = ["read", export, export, "--book", str(book_path), "--formats", str(TEST_FORMATS)]
+    assert main([*args, "--account", "Assets:Bank:Everyday"]) == 3
+    assert (
+        "format signed-no-account has no account column, so a run takes one file; got 2"
+        in capsys.readouterr().err
+    )
+
+
+def test_an_invalid_formats_file_stops_before_any_export_is_read(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-defect-not-utf8.csv")
+    formats = fixtures_dir / "parser-formats-invalid-unknown-key.toml"
+    assert main(["read", export, "--book", str(book_path), "--formats", str(formats)]) == 3
+    err = capsys.readouterr().err.splitlines()
+    assert err == [
+        f'{formats}: format "mine": colour: unknown setting',
+        "1 problem; nothing was read. Fix the export or the GnuCash mapping and run again.",
+    ]
+
+
+def test_a_missing_formats_file_is_a_usage_error(
+    fixtures_dir: Path, book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-all-accounts.csv")
+    missing = tmp_path / "nope.toml"
+    assert main(["read", export, "--book", str(book_path), "--formats", str(missing)]) == 2
+    assert f"cannot open formats file {missing}" in capsys.readouterr().err

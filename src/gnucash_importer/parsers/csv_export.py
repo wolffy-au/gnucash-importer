@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from gnucash_importer.errors import DataError, Problem
-from gnucash_importer.parsers.formats import DebitCreditAmount, ExportFormat
+from gnucash_importer.parsers.formats import ExportFormat, MoneyOut, SignedAmount
 
 ENCODING = "utf-8-sig"  # strips a byte-order mark
 THOUSANDS_SEPARATOR = ","
@@ -166,9 +166,13 @@ class _RowReader:
             return None
 
     def _amount(self) -> Decimal | None:
+        """Return the amount with money out negative, whatever the format's convention."""
         rule = self.fmt.amount
-        if not isinstance(rule, DebitCreditAmount):
-            raise NotImplementedError("signed amounts")  # US4
+        if isinstance(rule, SignedAmount):
+            value = self._number(rule.column)
+            if value is None or rule.money_out is MoneyOut.NEGATIVE:
+                return value
+            return -value
         debit = self.values[rule.debit_column].strip()
         credit = self.values[rule.credit_column].strip()
         if bool(debit) == bool(credit):
@@ -184,6 +188,9 @@ class _RowReader:
 
     def _number(self, column: str) -> Decimal | None:
         text = self.values[column].strip()
+        if not text:
+            self._problem(column, "is empty")
+            return None
         if not _NUMBER.fullmatch(text):
             self._problem(column, f'"{text}" is not a number')
             return None

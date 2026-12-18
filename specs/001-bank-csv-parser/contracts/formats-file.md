@@ -34,6 +34,10 @@ credit_column = "Credit Amount" # style = "debit-credit": money in
 - Every column named in a definition is a **required column**: a file's header matches the
   format when it contains all of them (order and extra columns do not matter).
 - One column may play only one role in a definition.
+- `date_format` must contain a day (`%d`), a month (`%m`, `%b` or `%B`) and a year (`%Y` or
+  `%y`); `%%` is a literal percent sign.
+- Every problem in the file is reported at once, then the run stops before any export is
+  read.
 - Header and column names are compared after trimming surrounding whitespace, case-sensitively.
 - The shipped default file must not name a bank (FR-016); a user's own file may.
 
@@ -46,7 +50,8 @@ one of these. Each content error names the file, the format (when known) and the
 formats.toml: format "my-bank": date_format: "%d/%m/%Y %H:%M" uses a time directive (%H); only date directives are allowed
 formats.toml: format "my-bank": amount.style: unknown value "single"; expected "debit-credit" or "signed"
 formats.toml: duplicate format name "debit-credit-balance"
-formats.toml: line 7: invalid TOML: expected '=' after a key
+formats.toml: invalid TOML: Expected '=' after a key in a key/value pair (at line 7, column 6)
+formats.toml: format "my-bank": amount.credit_column: "Narrative" is already the narrative_column; one column may play only one role
 ```
 
 ## Shipped default

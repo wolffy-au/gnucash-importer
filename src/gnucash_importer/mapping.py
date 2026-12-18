@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from gnucash_importer.book import BookAccounts
+from gnucash_importer.errors import DataError, Problem
 from gnucash_importer.models import BookAccount
 
 SHOWN_DIGITS = 4
 ASCII_DIGITS = frozenset("0123456789")
+ACCOUNT_OPTION = "--account"
 
 
 class MappingOutcome(StrEnum):
@@ -83,3 +85,24 @@ def resolve_account(value: str, accounts: BookAccounts) -> AccountMapping:
 def _found(shown: str | None, account: BookAccount, source: MappingSource) -> AccountMapping:
     outcome = MappingOutcome.PLACEHOLDER if account.placeholder else MappingOutcome.RESOLVED
     return AccountMapping(shown, outcome, account=account, source=source)
+
+
+def resolve_named(name: str | None, accounts: BookAccounts) -> AccountMapping:
+    """Resolve the account the user named for a format with no account column (FR-021).
+
+    Raises DataError when no account is named, or it is not in the book or is a placeholder.
+    """
+    if name is None:
+        message = "this format has no account column; name the GnuCash account"
+    else:
+        account = accounts.by_full_name(name)
+        if account is not None and not account.placeholder:
+            return AccountMapping(
+                None, MappingOutcome.RESOLVED, account=account, source=MappingSource.NAMED
+            )
+        message = (
+            f'"{name}" is not an account in the book'
+            if account is None
+            else f'"{name}" is a placeholder account that cannot hold transactions'
+        )
+    raise DataError([Problem(message, field=ACCOUNT_OPTION)])

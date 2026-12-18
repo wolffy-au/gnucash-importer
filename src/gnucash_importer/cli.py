@@ -9,7 +9,12 @@ from typing import TextIO
 
 from gnucash_importer.book import load_book_accounts
 from gnucash_importer.errors import EXIT_OK, EXIT_USAGE, DataError, Problem, UsageError
-from gnucash_importer.mapping import resolve_account
+from gnucash_importer.mapping import (
+    ACCOUNT_OPTION,
+    AccountMapping,
+    resolve_account,
+    resolve_named,
+)
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
 from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
 from gnucash_importer.summary import AccountSummary, RunResult, account_label, summarise
@@ -39,6 +44,18 @@ def build_parser() -> argparse.ArgumentParser:
     )
     read.add_argument("exports", nargs="+", type=Path, metavar="EXPORT", help="CSV export")
     read.add_argument("--book", required=True, type=Path, help="GnuCash XML book (read-only)")
+    read.add_argument(
+        "--formats", type=Path, help="formats file to use instead of the shipped default"
+    )
+    read.add_argument(
+        "--format", dest="format_name", metavar="NAME", help="use this format; do not recognise"
+    )
+    read.add_argument(
+        ACCOUNT_OPTION,
+        dest="account",
+        metavar="FULL:ACCOUNT:NAME",
+        help="GnuCash account for a format with no account column",
+    )
     return parser
 
 
@@ -54,7 +71,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_usage(sys.stderr)
         return EXIT_USAGE
     try:
-        result = read_exports(args.exports, args.book)
+        result = read_exports(
+            args.exports,
+            args.book,
+            formats=args.formats,
+            format_name=args.format_name,
+            account=args.account,
+        )
     except UsageError as error:
         print(f"{parser.prog}: error: {error}", file=sys.stderr)
         return error.exit_code
@@ -65,33 +88,53 @@ def main(argv: Sequence[str] | None = None) -> int:
     return EXIT_OK
 
 
-def read_exports(exports: Sequence[Path], book: Path) -> RunResult:
+def read_exports(
+    exports: Sequence[Path],
+    book: Path,
+    *,
+    formats: Path | None = None,
+    format_name: str | None = None,
+    account: str | None = None,
+) -> RunResult:
     """Read every export, map its accounts against the book and summarise.
 
-    Follows the validation order of data-model.md: paths, formats, each file's format, rows,
-    then mapping and balances; every problem found at one step is reported together.
+    Follows the validation order of data-model.md: paths, the formats file, each file's
+    format, one format across files, rows, then mapping and balances. Every problem found at
+    one step is reported together.
     """
-    _check_paths([("export", export) for export in exports] + [("book", book)])
-    registry = FormatRegistry.load(None)
-    recognised: list[tuple[Path, ExportFormat]] = []
+    paths = [("export", export) for export in exports] + [("book", book)]
+    _check_paths(paths + ([("formats file", formats)] if formats is not None else []))
+    registry = FormatRegistry.load(formats)
+    named = _named_format(registry, format_name)
+    fmt = _one_format(registry, named, exports)
+    if fmt.account_column is not None and account is not None:
+        raise UsageError(
+            f"{ACCOUNT_OPTION}: format {fmt.name} has an account column, so each row's account "
+            "comes from the export; leave out --account"
+        )
+    if fmt.account_column is None and len(exports) > 1:
+        message = (
+            f"format {fmt.name} has no account column, so a run takes one file; got {len(exports)}"
+        )
+        raise DataError([Problem(message)])
+    rows: list[ExportRow] = []
     problems: list[Problem] = []
     for export in exports:
-        try:
-            recognised.append((export, _recognise(registry, export)))
-        except DataError as error:
-            problems.extend(error.problems)
-    if problems:
-        raise DataError(problems)
-    rows: list[ExportRow] = []
-    for export, fmt in recognised:
         parsed = read_export(export, fmt)
         log.debug("read %d rows, %d problems", len(parsed.rows), len(parsed.problems))
         rows.extend(parsed.rows)
         problems.extend(parsed.problems)
     accounts = load_book_accounts(book)
-    values = dict.fromkeys(row.account_value for row in rows)
-    mappings = {value: resolve_account(value or "", accounts) for value in values}
-    return summarise(rows, mappings, recognised[0][1], files=exports, earlier=problems)
+    mappings: dict[str | None, AccountMapping]
+    if fmt.account_column is None:
+        try:
+            mappings = {None: resolve_named(account, accounts)}
+        except DataError as error:
+            raise DataError([*problems, *error.problems]) from error
+    else:
+        values = dict.fromkeys(row.account_value for row in rows)
+        mappings = {value: resolve_account(value or "", accounts) for value in values}
+    return summarise(rows, mappings, fmt, files=exports, earlier=problems)
 
 
 def _check_paths(paths: Sequence[tuple[str, Path]]) -> None:
@@ -104,14 +147,50 @@ def _check_paths(paths: Sequence[tuple[str, Path]]) -> None:
             raise UsageError(f"cannot open {kind} {path}: {error.strerror}") from error
 
 
-def _recognise(registry: FormatRegistry, export: Path) -> ExportFormat:
+def _named_format(registry: FormatRegistry, name: str | None) -> ExportFormat | None:
+    if name is None:
+        return None
+    fmt = registry.get(name)
+    if fmt is None:
+        supported = ", ".join(registry.names)
+        raise UsageError(f'--format: unknown format "{name}"; supported formats: {supported}')
+    return fmt
+
+
+def _one_format(
+    registry: FormatRegistry, named: ExportFormat | None, exports: Sequence[Path]
+) -> ExportFormat:
+    """Work out each file's format and check that they are all the same (FR-002, FR-018)."""
+    found: list[tuple[Path, ExportFormat]] = []
+    problems: list[Problem] = []
+    for export in exports:
+        try:
+            found.append((export, _file_format(registry, named, export)))
+        except DataError as error:
+            problems.extend(error.problems)
+    if problems:
+        raise DataError(problems)
+    if len({fmt.name for _, fmt in found}) > 1:
+        raise DataError(
+            Problem(f"in format {fmt.name}; all files in a run must share one format", file=export)
+            for export, fmt in found
+        )
+    return found[0][1]
+
+
+def _file_format(
+    registry: FormatRegistry, named: ExportFormat | None, export: Path
+) -> ExportFormat:
     header = read_header(export)
     if not header:
         raise DataError([Problem("the file is empty; format not recognised", file=export)])
-    for fmt in registry.formats:
-        if fmt.matches(header):
-            return fmt
-    raise DataError([Problem("format not recognised", file=export)])
+    if named is None:
+        return registry.recognise(header, export)
+    missing = named.missing_columns(header)
+    if missing:
+        message = f"missing columns for format {named.name}: {', '.join(missing)}"
+        raise DataError([Problem(message, file=export)])
+    return named
 
 
 def print_problems(error: DataError, out: TextIO) -> None:
