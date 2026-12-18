@@ -10,6 +10,7 @@ folder "tests/" {
   file "test_summary.py" as t_summary
   file "test_formats.py" as t_formats
   file "test_csv_export.py" as t_csv
+  file "conftest.py" as t_conf
   folder "fixtures/" as t_fix
 }
 folder "src/gnucash_importer/" {
@@ -37,7 +38,8 @@ t_formats ..> p_toml
 t_csv ..> p_csv
 note bottom of t_fix
   Synthetic only: parser-*.csv (incl. defects),
-  parser-test-formats.toml, parser_book.py
-  (generates the gzip book; .gnucash is git-ignored)
+  parser-test-formats.toml, parser-formats-invalid-*.toml,
+  parser_book.py (generates the gzip or plain book;
+  .gnucash is git-ignored), used via conftest.py
 end note
 @enduml

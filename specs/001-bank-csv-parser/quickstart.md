@@ -11,9 +11,10 @@ poetry install --all-groups
 ```
 
 Synthetic fixtures (committed, no real data) in `tests/fixtures/`: `parser-all-accounts.csv`,
-`parser-single-account.csv`, `parser-single-account-2.csv`, `parser-defect-*.csv`,
-`parser-no-account-no-balance.csv`, `parser-unknown-header.csv`, and
-`parser-test-formats.toml` (adds a format with no account or balance column). `.gnucash` files
+`parser-single-account.csv`, `parser-single-account-2.csv`, `parser-header-only.csv`,
+`parser-unmapped.csv`, `parser-defect-*.csv`, `parser-no-account-no-balance.csv`,
+`parser-unknown-header.csv`, `parser-test-formats.toml` (adds a format with no account or
+balance column) and `parser-formats-invalid-*.toml`. `.gnucash` files
 are git-ignored, so the synthetic book (gzip XML with lots, a CSV account map entry, codes with
 separators, a suffix-only code and a placeholder) is generated:
 
@@ -38,9 +39,10 @@ poetry run gnucash-importer read tests/fixtures/parser-all-accounts.csv \
 echo "exit $?"
 ```
 
-Expected: `Format: debit-credit-balance (1 file)`, one summary line per mapped account with
-`…NNNN`, counts, dates, opening and closing balances; a warning for the fixture's unmapped
-account (FR-023); `exit 0`. `sha256sum` of the book and export are unchanged (SC-006).
+Expected: `Format: debit-credit-balance (1 file)`, one summary line for each of the three
+mapped accounts with `…NNNN`, counts, dates, opening and closing balances; `exit 0`.
+`sha256sum` of the book and export are unchanged (SC-006). For the skipped-account warning
+(FR-023), run the same command on `tests/fixtures/parser-unmapped.csv`.
 
 ## 3. Several files (US3, FR-002)
 
@@ -49,8 +51,8 @@ poetry run gnucash-importer read tests/fixtures/parser-single-account.csv \
   tests/fixtures/parser-single-account-2.csv --book /tmp/parser-book.gnucash
 ```
 
-Expected: both accounts in one summary; `exit 0`. Passing `all-accounts.csv` twice gives a data
-error naming the repeated account and both files; `exit 3`.
+Expected: both accounts in one summary; `exit 0`. Passing `parser-all-accounts.csv` twice
+gives a data error for each repeated account, naming it and both files; `exit 3`.
 
 ## 4. Defects (US2)
 

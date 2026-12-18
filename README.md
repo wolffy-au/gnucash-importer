@@ -1,8 +1,52 @@
 # gnucash-importer
 
 CLI that reads a bank CSV export, categorises each transaction (rules first, AI fallback with
-approval), skips duplicates, and writes the result into a GnuCash book via
-[gnewcash](https://pypi.org/project/gnewcash/).
+approval), skips duplicates, and writes the result into a GnuCash book.
+
+**Status:** reading and checking exports works (`read`). Categorisation, duplicate detection
+and writing to the book are later features.
+
+## Reading exports
+
+```sh
+gnucash-importer read EXPORT [EXPORT ...] --book BOOK \
+    [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME]
+```
+
+`read` reads one or more CSV exports in one format, maps each bank account to a GnuCash
+account, checks the running balance and prints a per-account summary. It never changes the
+book, the exports or the formats file.
+
+```text
+Format: debit-credit-balance (1 file)
+
+Account                Acct   Rows  From        To             Opening     Closing
+Assets:Bank:Bills      …4555     2  2026-11-06  2026-11-15       50.00       69.75
+Assets:Bank:Everyday   …2333     5  2026-11-05  2026-12-17     1000.00     1871.50
+```
+
+- **Accounts** are found by GnuCash's CSV import account map first, then by the GnuCash
+  account code (digits only; a code may omit the number's leading digits if only one code
+  matches). An account in neither is skipped with a warning. Accounts are only ever shown
+  by their last 4 digits.
+- **Problems** (a bad date or amount, a balance that does not add up, an ambiguous or
+  placeholder account) are all reported at once as `file:line: field: message`, and nothing
+  is read.
+- **Formats** are defined in a TOML formats file, not in code. The importer ships one,
+  `debit-credit-balance`; `--formats` replaces it with your own, `--format` names the format
+  instead of recognising it from the header, and `--account` names the GnuCash account for a
+  format with no account column.
+
+Full details: the [`read` command contract](specs/001-bank-csv-parser/contracts/cli.md) and
+the [formats file contract](specs/001-bank-csv-parser/contracts/formats-file.md).
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Read and summarised (skipped accounts alone do not fail the run) |
+| `2` | Usage error: bad options, or a path that does not exist or cannot be opened |
+| `3` | Data error: the content of the formats file, an export or the book is wrong |
 
 ## Development
 

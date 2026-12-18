@@ -1,12 +1,19 @@
 import hashlib
 import logging
+import time
+from datetime import date, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
 from fixtures import parser_book as pb
+from gnucash_importer.book import load_book_accounts
 from gnucash_importer.cli import main
-from gnucash_importer.parsers.formats import DEFAULT_FORMATS_RESOURCE
+from gnucash_importer.mapping import resolve_account
+from gnucash_importer.parsers.csv_export import read_export
+from gnucash_importer.parsers.formats import DEFAULT_FORMATS_RESOURCE, FormatRegistry
+from gnucash_importer.summary import summarise
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 FORMATS_FILE = Path(__file__).parents[1] / "src" / "gnucash_importer" / DEFAULT_FORMATS_RESOURCE
@@ -407,3 +414,39 @@ def test_a_missing_formats_file_is_a_usage_error(
     missing = tmp_path / "nope.toml"
     assert main(["read", export, "--book", str(book_path), "--formats", str(missing)]) == 2
     assert f"cannot open formats file {missing}" in capsys.readouterr().err
+
+
+# --- Polish: performance (SC-005) ---------------------------------------------------------
+
+PERFORMANCE_ROWS = 5_000
+PERFORMANCE_LIMIT_SECONDS = 5.0
+
+
+def test_five_thousand_rows_are_read_and_summarised_in_under_5_seconds(
+    tmp_path: Path, book_path: Path
+) -> None:
+    balance = Decimal("0.00")
+    lines = []
+    for day in range(PERFORMANCE_ROWS):  # oldest first, then reversed to newest first
+        amount = Decimal(day % 97) + Decimal("0.25")
+        balance += amount
+        when = date(2020, 1, 1) + timedelta(days=day)
+        lines.append(f"{pb.EVERYDAY_NUMBER},{when:%d/%m/%Y},SHOP {day},,{amount},{balance},POS,")
+    export = tmp_path / "big.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        + "\n".join(reversed(lines))
+        + "\n",
+        encoding="utf-8",
+    )
+    accounts = load_book_accounts(book_path)  # the book load is excluded (SC-005)
+    (fmt,) = FormatRegistry.load(None).formats
+    started = time.perf_counter()
+    rows = read_export(export, fmt).rows
+    mappings = {
+        value: resolve_account(value or "", accounts) for value in {r.account_value for r in rows}
+    }
+    result = summarise(rows, mappings, fmt)
+    elapsed = time.perf_counter() - started
+    assert len(result.records) == PERFORMANCE_ROWS
+    assert elapsed < PERFORMANCE_LIMIT_SECONDS

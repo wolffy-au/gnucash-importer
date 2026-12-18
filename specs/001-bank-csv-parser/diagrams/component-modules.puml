@@ -22,6 +22,11 @@ cli --> csvx : read rows
 cli --> book : load accounts
 cli --> mapping : resolve accounts
 cli --> summary : build result
+cli --> errors : report
+mapping --> book : BookAccounts
+summary --> mapping : AccountMapping
+summary --> csvx : ExportRow
+summary --> formats : row order
 formats ..> deftoml : default
 formats ..> userfmt : optional
 csvx ..> csvfile : reads
@@ -29,7 +34,6 @@ book ..> bookfile : reads (defusedxml,\nstops at first transaction)
 csvx --> formats : ExportFormat
 mapping --> models
 summary --> models
-csvx --> models
 book --> models
 formats --> errors
 csvx --> errors
