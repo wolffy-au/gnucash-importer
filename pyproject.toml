@@ -51,7 +51,7 @@ quote-style = "double"
 
 [tool.mypy]
 strict = true
-mypy_path = "src"
+mypy_path = "src:tests"
 explicit_package_bases = true
 warn_unreachable = true
 show_error_codes = true
