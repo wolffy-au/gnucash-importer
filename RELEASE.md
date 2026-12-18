@@ -78,6 +78,17 @@ git tag -d v<X.Y.Z>                        # drop the branch-side tag; re-create
 Review the generated `CHANGELOG.md` entry first (`--increment MINOR` for the first
 release).
 
+**First release at the existing version** (no `v*` tags yet and `pyproject.toml` already
+holds the version): do not bump. Generate the changelog for the whole history instead,
+titled with that version, and commit it as `bump: release version <X.Y.Z>`:
+
+```bash
+poetry run cz changelog --unreleased-version "v<X.Y.Z>"
+git add CHANGELOG.md && git commit -m "bump: release version <X.Y.Z>"
+```
+
+Create no tag on the branch; §7 tags `main` after the merge.
+
 ### 5. Run the full quality gate
 
 ```bash
@@ -110,8 +121,15 @@ git push origin v<X.Y.Z>           # push only the tag
 
 ### 8. Create the GitHub release
 
+Build the wheel from the tagged `main` commit and attach it, so a machine without repo
+access can `uv tool install` it (`dist/` is gitignored):
+
 ```bash
-gh release create v<X.Y.Z> --verify-tag --title "v<X.Y.Z>" --notes "<notes from CHANGELOG.md>"
+git checkout v<X.Y.Z>                # detached, at the tagged main commit
+poetry build                         # dist/gnucash_importer-<X.Y.Z>-py3-none-any.whl
+gh release create v<X.Y.Z> --verify-tag --title "v<X.Y.Z>" \
+  --notes "<notes from CHANGELOG.md>" dist/*.whl
+git checkout main
 ```
 
 Then delete the merged `release/v<X.Y.Z>` branch (`pr-wrapup` skill).
@@ -119,4 +137,5 @@ Then delete the merged `release/v<X.Y.Z>` branch (`pr-wrapup` skill).
 ## Not yet configured
 
 **Package publishing.** There is no PyPI project or release workflow; this is a locally
-run tool. Releases stop after step 8 (tag + GitHub release, no artifact upload).
+run tool. There is still no PyPI publishing: releases stop after step 8 (tag + GitHub
+release), with the wheel attached to the GitHub release as the only artifact.
