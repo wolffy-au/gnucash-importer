@@ -1,8 +1,12 @@
 @startuml activity-read-export
 title Reading one or more exports - all problems reported, then stop (FR-001..FR-022)
 start
+if (Every path given (exports, book, formats file)\nexists and opens?) then (no)
+  :Usage error: path (exit 2, FR-015); <<#pink>>
+  stop
+endif
 :Load formats file (default, or the user's own);
-if (Readable, every definition valid, names unique?) then (no)
+if (Parses, every definition valid, names unique?) then (no)
   :Data error: formats file, format, setting; <<#pink>>
   stop
 endif

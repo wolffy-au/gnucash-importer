@@ -186,8 +186,10 @@ naming the file, format and setting).
   account): data error naming the account, because transactions cannot be posted to it.
 - **Account value with no digits** (possible in other formats): looked up in the CSV account map
   only; if absent there, it is unmapped and skipped (FR-023).
-- **Every account in the run is unmapped**: all rows are skipped; the summary shows only the
-  warnings and "no transactions imported", and the run still succeeds.
+- **Every account in the run is unmapped**: all rows are skipped; the output shows the
+  warnings and `No transactions found.`, and the run still succeeds.
+- **Stale CSV account map entry** (its GnuCash account was deleted from the book): data error
+  naming the last 4 digits; the account codes are not tried instead (FR-007).
 
 ## Requirements *(mandatory)*
 
@@ -195,7 +197,7 @@ naming the file, format and setting).
 
 ![Activity diagram of reading an export](diagrams/activity-read-export.svg)
 
-*Activity: the formats file is validated (FR-022), each export file's format is recognised or named (FR-018) and all files must share it (FR-002); then every row and account is checked and all problems are collected before the run stops (FR-009); a clean run only summarises. Source: [`diagrams/activity-read-export.puml`](diagrams/activity-read-export.puml).*
+*Activity: every path given must exist and open, or it is a usage error (FR-015); the formats file is validated (FR-022), each export file's format is recognised or named (FR-018) and all files must share it (FR-002); then every row and account is checked and all problems are collected before the run stops (FR-009); a clean run only summarises. Source: [`diagrams/activity-read-export.puml`](diagrams/activity-read-export.puml).*
 
 #### Formats
 
@@ -208,10 +210,11 @@ naming the file, format and setting).
 - **FR-022**: Format definitions MUST live in a user-editable formats file, not in the
   importer's code, so a new format needs no code change or release. The importer ships a default
   formats file holding debit-credit-balance; the user can point it at their own file instead.
-  The file MUST be validated before any export is read: an unreadable file, a definition with a
-  missing or invalid setting (for example an unknown date format or sign convention), or two
-  definitions with the same name is a data error naming the file, the format and the setting,
-  and nothing is read.
+  The file MUST be validated before any export is read: a file whose content cannot be parsed, a
+  definition with a missing or invalid setting (for example an unknown date format or sign
+  convention), or two definitions with the same name is a data error naming the file, the
+  format and the setting, and nothing is read. A formats file path that does not exist or
+  cannot be opened is a usage error (FR-015).
 - **FR-018**: The system MUST recognise a file's format from its header, and MUST let the user
   name the format explicitly instead. A header that matches no supported format is a data error
   listing the supported formats; a header that matches more than one is a data error asking the
@@ -255,14 +258,15 @@ naming the file, format and setting).
 
 ![State machine for resolving one account number](diagrams/state-account-resolution.svg)
 
-*State machine: how one export account value resolves: the user's named account for formats without an account column (FR-021), otherwise GnuCash's CSV account map, then the account code; an unmapped value is skipped with a warning (FR-006, FR-007, FR-023). Source: [`diagrams/state-account-resolution.puml`](diagrams/state-account-resolution.puml).*
+*State machine: how one export account value resolves: the user's named account for formats without an account column (FR-021), otherwise GnuCash's CSV account map, then the account code; a stale map entry is a data error and the codes are not tried; an unmapped value is skipped with a warning (FR-006, FR-007, FR-023). Source: [`diagrams/state-account-resolution.puml`](diagrams/state-account-resolution.puml).*
 
 ![Object diagram with account mapping examples](diagrams/object-account-mapping.svg)
 
 *Object diagram: worked mapping examples with synthetic numbers: a CSV account map entry (step 1), then account codes (step 2): exact match despite separators, unique suffix, ambiguous suffix (error), no match (skipped). Source: [`diagrams/object-account-mapping.puml`](diagrams/object-account-mapping.puml).*
 
 - **FR-007**: The system MUST stop with a data error when an account value matches more than one
-  code or maps to a placeholder account; it MUST never guess.
+  code, maps to a placeholder account, or matches a CSV account map entry whose GnuCash account
+  is no longer in the book (a stale map entry); it MUST never guess or fall back to the codes.
 - **FR-023**: An account value that is in neither the CSV account map nor any code (an account
   the user does not track in GnuCash) MUST be skipped, not guessed: its rows produce no records,
   are not balance-checked, and the summary shows a warning per skipped account with its last 4
@@ -306,7 +310,10 @@ naming the file, format and setting).
 *Sequence: a successful run reads the formats file, each export file, and the book's accounts and CSV account map, and writes nothing (FR-002, FR-014, FR-018, FR-022, SC-006). Source: [`diagrams/sequence-read-only-run.puml`](diagrams/sequence-read-only-run.puml).*
 
 - **FR-015**: The system MUST exit with the project's data-error code when any data error
-  stops the run, and with success when the file was read and summarised.
+  stops the run, and with success when the file was read and summarised. A path given on the
+  command line (export, book or formats file) that does not exist or cannot be opened is a
+  usage error, not a data error: the file's content was never reached. A file that opens but
+  whose content is wrong is a data error.
 - **FR-016**: The product's code, documentation, test fixtures and default formats file MUST
   NOT name a specific bank; formats have neutral names such as debit-credit-balance. (A formats
   file the user keeps outside the repository may use any names.)

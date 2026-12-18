@@ -75,10 +75,15 @@ design class diagram.
   `cli` prints the result or all problems and exits 0/2/3.
 - **Errors**: modules return problems instead of raising per row; `summary`/`cli` raise one
   `DataError` with all problems (FR-009). `FormatsFileError` and per-file header/format
-  problems stop earlier, because nothing after them can be read.
+  problems stop earlier, because nothing after them can be read. Before any of that, `cli`
+  checks that every path given exists and opens; one that does not is a `UsageError` (exit 2,
+  FR-015), so `book.py` and `formats.py` only raise for bad content.
 - **Privacy**: `last4()` is the only function that sees a full account value, and it lives in
   `mapping`; records, summaries, problems and logs carry `last4` only (FR-013, SC-003). A test
-  scans every output for the fixture account numbers.
+  scans stdout, stderr and log records (at `DEBUG`) of every fixture run for the fixture
+  account numbers.
+- **No bank name** (FR-016): the test that guards it holds only SHA-256 hashes of lower-cased
+  bank names, never the names, and hashes each word of the files it scans.
 - **Packaging**: `formats.toml` is package data (`[tool.poetry] include`), loaded with
   `importlib.resources`.
 

@@ -39,7 +39,8 @@ credit_column = "Credit Amount" # style = "debit-credit": money in
 
 ## Errors (exit code 3)
 
-Each names the file, the format (when known) and the setting, for example:
+A `--formats` path that does not exist or cannot be opened is a usage error (exit 2), not
+one of these. Each content error names the file, the format (when known) and the setting, for example:
 
 ```text
 formats.toml: format "my-bank": date_format: "%d/%m/%Y %H:%M" uses a time directive (%H); only date directives are allowed

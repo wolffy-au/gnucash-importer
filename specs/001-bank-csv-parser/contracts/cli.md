@@ -23,8 +23,8 @@ gnucash-importer read EXPORT [EXPORT ...] --book BOOK
 | Code | Meaning |
 |---|---|
 | `0` | Read and summarised (skipped accounts alone do not fail the run) |
-| `2` | Usage error: bad or missing options, unreadable path |
-| `3` | Data error: formats file, export content, format recognition, mapping, balance chain |
+| `2` | Usage error: bad or missing options; a path (export, `--book`, `--formats`) that does not exist or cannot be opened (FR-015) |
+| `3` | Data error: content of a file that opened: formats file, export, book, format recognition, mapping, balance chain |
 
 ## Standard output (exit 0)
 
@@ -44,7 +44,9 @@ import account map or set its account code to import it.
 - Accounts are shown by GnuCash full name and last 4 digits only, never the full number
   (FR-013). Without an account column the `Acct` column shows `-`.
 - `Opening`/`Closing` show `n/a` for a format with no balance column (FR-012).
-- No transactions at all: `No transactions found.` (exit 0).
+- No transactions at all (only header-only files, or every account skipped): `No transactions
+  found.` after any warnings (exit 0). A header-only file among others prints
+  `FILE: no transactions found` and the other files are still read.
 
 ## Standard error (exit 2 or 3)
 
@@ -55,7 +57,7 @@ export-nov.csv:14: Date: "31/02/2026" is not a valid date for format debit-credi
 export-nov.csv:22: Debit Amount/Credit Amount: both are set; exactly one must be
 export-nov.csv: account …7777: matches more than one account code: Assets:Bank:Old Savings, Assets:Bank:Bills
 export-nov.csv:40-41: account …3333: balance does not follow: 950.00 + -20.00 = 930.00, file says 940.00
-3 problems; nothing was read. Fix the export or the GnuCash mapping and run again.
+4 problems; nothing was read. Fix the export or the GnuCash mapping and run again.
 ```
 
 Format line: `FILE[:LINE[-LINE]]: [FIELD or account …NNNN:] message`. No narrative text, amounts
