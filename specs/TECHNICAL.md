@@ -110,7 +110,7 @@ synthetic books in `tests/fixtures/`:
 - Dependencies: **Poetry only** (`uv` is used solely to install the Specify CLI).
   `pyproject.toml` follows PEP 621.
 - Testing: `pytest`, `pytest-cov`. Lint/format: `ruff`. Types: `mypy`.
-- Diagrams: PlantUML (C4-PlantUML for architecture), structural focus.
+- Diagrams: PlantUML, validated with the local `plantuml` binary (UML in specs and plans).
 - Shell scripts: `set -euo pipefail`, explicit error messages, helper functions such as
   `run_command` for repeated steps.
 
@@ -119,3 +119,29 @@ synthetic books in `tests/fixtures/`:
 Feature work follows Spec Kit (`speckit-specify` → `plan` → `tasks` → `implement`) against
 the constitution. Requirements get stable IDs (`FR-001`, `SC-001`), must be measurable, and
 map to tasks and tests in `tasks.md`; run `speckit-analyze` before implementing.
+
+### UML diagrams in specs
+
+Every feature spec clarifies its requirements with PlantUML UML diagrams (use the
+`diagram-plantuml` skill):
+
+- **Consider all 14 UML types** (structure: class, object, component, composite structure,
+  package, deployment, profile; behaviour: use case, activity, state machine, sequence,
+  communication, interaction overview, timing). Include each one that makes a requirement
+  clearer, and record the decision for every type in a "UML Diagram Coverage" table in
+  `spec.md` (used / no / deferred to plan, with a reason).
+- `spec.md` describes behaviour, so its class and object diagrams are conceptual (business
+  terms, worked examples). Code structure (component, package, design-level class) goes in
+  `plan.md`, under the same rules.
+- One diagram per file in `specs/NNN-name/diagrams/<type>-<subject>.puml`, with a `title`
+  that cites the requirement IDs it clarifies. Commit the rendered `.svg` beside it and embed
+  the SVG next to the requirement, with a caption linking the source.
+- Use synthetic values only: no real account numbers, names or amounts.
+- **Diagrams follow the text.** Every edit to a `spec.md` or `plan.md` (including
+  `speckit-clarify` answers) updates the affected diagrams in the same change: content,
+  titles, captions and the coverage table. Re-validate, re-render, and look at the rendered
+  output. A diagram that no longer matches its requirements is a defect.
+- In class and object diagrams, write attributes as `name : detail`, not `name (detail)`:
+  PlantUML reads a parenthesis as a method, and `hide methods` then silently drops the line.
+- `scripts/pre_commit_checks.sh` checks every `specs/**/*.puml` with `plantuml -checkonly`
+  and fails if its `.svg` is missing; re-render with `plantuml -tsvg <file>` after editing.
