@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .coverage
 dist/
+build/
 # Never commit real financial data
 *.gnucash
 *.gnucash.*
