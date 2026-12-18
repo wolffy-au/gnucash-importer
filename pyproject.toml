@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "gnewcash>=1.4.0,<2.0.0",
+    "defusedxml>=0.7.1,<0.8",
 ]
 
 [project.scripts]
@@ -20,6 +21,7 @@ lint = [
     "ruff>=0.14,<1.0",
     "mypy>=1.19,<3.0",
     "pip-audit>=2.10,<3.0",
+    "types-defusedxml>=0.7.0,<0.8",
 ]
 dev = [
     "pre-commit>=4.0,<5.0",
