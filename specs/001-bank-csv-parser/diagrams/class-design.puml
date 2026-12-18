@@ -68,6 +68,7 @@ package mapping {
     SKIPPED
     AMBIGUOUS
     PLACEHOLDER
+    STALE_MAP
   }
   enum MappingSource {
     CSV_MAP

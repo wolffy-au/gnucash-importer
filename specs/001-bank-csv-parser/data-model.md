@@ -33,7 +33,7 @@ One definition from the formats file ([contract](contracts/formats-file.md)).
   them; extra columns are ignored). A header *matches* a format when it contains all its
   required columns (FR-018).
 - **Validation** (FR-022): load fails with `FormatsFileError` naming file, format and setting
-  for: unreadable/invalid TOML, missing setting, unknown key, bad date pattern, unknown
+  for: invalid TOML, missing setting, unknown key, bad date pattern, unknown
   `amount.style` or `money_out`, duplicate `name`, or the same column used for two roles.
 
 ## BookAccount (`models.py`)
@@ -69,12 +69,12 @@ Result of resolving one account value.
 
 ![State machine for resolving one account value](diagrams/state-account-resolution.svg)
 
-*State machine (shared with [spec.md](spec.md#functional-requirements)): its outcome states map to `MappingOutcome` (Ambiguous and Placeholder then become data errors): Resolved → `RESOLVED`, Skipped → `SKIPPED`, Ambiguous → `AMBIGUOUS`, Placeholder → `PLACEHOLDER`. A missing or invalid named account (FR-021) is not an outcome: it is reported directly as a data error. Source: [`diagrams/state-account-resolution.puml`](diagrams/state-account-resolution.puml).*
+*State machine (shared with [spec.md](spec.md#functional-requirements)): its outcome states map to `MappingOutcome` (Ambiguous, Placeholder and StaleMap then become data errors): Resolved → `RESOLVED`, Skipped → `SKIPPED`, Ambiguous → `AMBIGUOUS`, Placeholder → `PLACEHOLDER`, StaleMap → `STALE_MAP`. A missing or invalid named account (FR-021) is not an outcome: it is reported directly as a data error. Source: [`diagrams/state-account-resolution.puml`](diagrams/state-account-resolution.puml).*
 
 | Field | Type | Notes |
 |---|---|---|
 | `last4` | `str \| None` | Last 4 digits of the account value; `None` for a named account |
-| `outcome` | `MappingOutcome` | `RESOLVED`, `SKIPPED` (FR-023), `AMBIGUOUS`, `PLACEHOLDER` |
+| `outcome` | `MappingOutcome` | `RESOLVED`, `SKIPPED` (FR-023), `AMBIGUOUS`, `PLACEHOLDER`, `STALE_MAP` (CSV map entry whose account is not in the book; codes are not tried, FR-007) |
 | `account` | `BookAccount \| None` | Set when `RESOLVED` (and `PLACEHOLDER`, for the message) |
 | `source` | `MappingSource \| None` | `CSV_MAP`, `CODE`, `NAMED` |
 | `candidates` | `tuple[BookAccount, ...]` | For `AMBIGUOUS` |
@@ -113,18 +113,21 @@ The neutral record every later feature consumes (FR-011).
 
 - `Problem`: `file: Path | None`, `line: int | None`, `field: str | None`, `message: str`.
   Rendered as `file:line: field: message` (CLI contract).
-- `ImporterError` (base) → `UsageError` (exit 2), `DataError` (exit 3, carries
+- `ImporterError` (base) → `UsageError` (exit 2: bad options, or a path that does not exist
+  or cannot be opened, FR-015), `DataError` (exit 3, content errors; carries
   `problems: tuple[Problem, ...]` so all problems are reported at once, FR-009),
   `FormatsFileError(DataError)`, `BookError(DataError)`.
 
 ## Validation order (FR-009)
 
+0. Every path given exists and opens (`UsageError`, exit 2; nothing is read).
 1. Formats file (stop on error, nothing else is read).
 2. Per file: decode, format recognition/naming, required columns (stop on error; the file
    cannot be read without a format).
 3. Same format across files (stop on error).
 4. Every row of every file: parse; collect row problems. Then: an account value seen in more
    than one file is a problem (FR-002).
-5. Mapping per account value; collect ambiguous/placeholder problems; record skipped accounts.
+5. Mapping per account value; collect ambiguous, placeholder and stale-map problems; record
+   skipped accounts.
 6. Balance chain per resolved account (when the format has a balance column).
 7. Any collected problem → `DataError` with all of them; otherwise `RunResult`.
