@@ -1,0 +1,44 @@
+@startuml object-account-mapping
+title Account mapping examples (FR-006, FR-007, FR-023) - synthetic numbers
+object "Export account …2222\n555511112222" as e0
+object "Export account …3333\n111122223333" as e1
+object "Export account …4444\n000155554444" as e2
+object "Export account …7777\n999966667777" as e3
+object "Export account …8888\n123412348888" as e4
+object "CSV account map entry" as m0 {
+  key = "555511112222"
+}
+object "Assets:Bank:Joint" as a0 {
+  code = "999 000"
+}
+object "Assets:Bank:Everyday" as a1 {
+  code = "111-122 223333"
+}
+object "Liabilities:Home Loan" as a2 {
+  code = "155554444"
+}
+object "Assets:Bank:Old Savings" as a3 {
+  code = "67777"
+}
+object "Assets:Bank:Bills" as a4 {
+  code = "6667777"
+}
+e0 --> m0 : step 1: CSV account\nmap key equals value
+m0 --> a0 : maps to\n(code not consulted)
+e1 --> a1 : step 2: exact code match\n(digits only)
+e2 --> a2 : step 2: unique digit-suffix\n(code omits leading 000)
+e3 ..> a3 : suffix
+e3 ..> a4 : suffix
+note right of e3
+  Not in the map and two suffix
+  matches = ambiguous: data error
+  listing both names, never a guess.
+end note
+note right of e4
+  Not in the map and no code
+  matches: an account not tracked
+  in GnuCash. Its rows are skipped
+  and the summary warns
+  "account …8888 skipped (n rows)".
+end note
+@enduml

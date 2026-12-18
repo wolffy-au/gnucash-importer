@@ -1,0 +1,28 @@
+@startuml sequence-read-only-run
+title A successful run reads but never writes (FR-002, FR-012, FR-014, FR-018, FR-022, SC-006)
+actor User
+participant "gnucash-importer" as CLI
+participant "Formats file" as Formats
+participant "Export files\n(one or more)" as CSV
+database "GnuCash book" as Book
+User -> CLI : run with export file(s) + book\n[optional: formats file, format name,\nGnuCash account]
+CLI -> Formats : read definitions
+Formats --> CLI : formats
+CLI -> CLI : validate definitions
+loop each export file
+  CLI -> CSV : read header
+  CSV --> CLI : header
+  CLI -> CLI : recognise format\n(or use the named one)
+  CLI -> CSV : read rows
+  CSV --> CLI : rows
+end
+CLI -> CLI : check all files share one format\nand no account is in two files
+CLI -> Book : read account names, codes,\nplaceholder flags, CSV account map
+Book --> CLI : accounts + map
+CLI -> CLI : build records, map accounts,\ncheck balances (if format has them)
+CLI --> User : format used + per-account summary\n(name, …last 4, count,\ndates, opening, closing)
+note over Formats, Book
+  All files (formats, exports, book) are opened read-only and
+  are byte-for-byte unchanged afterwards.
+end note
+@enduml

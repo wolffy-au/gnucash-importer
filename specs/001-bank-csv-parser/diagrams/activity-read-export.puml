@@ -1,0 +1,89 @@
+@startuml activity-read-export
+title Reading one or more exports - all problems reported, then stop (FR-001..FR-022)
+start
+:Load formats file (default, or the user's own);
+if (Readable, every definition valid, names unique?) then (no)
+  :Data error: formats file, format, setting; <<#pink>>
+  stop
+endif
+partition "For every export file given (one or more, FR-002)" {
+  :Open export (UTF-8, BOM tolerated);
+  if (Valid UTF-8?) then (no)
+    :Data error: file; <<#pink>>
+    stop
+  endif
+  if (User named a format?) then (yes)
+    :Use named format;
+  else (no)
+    :Match header against supported formats;
+    if (Exactly one format matches?) then (yes)
+    else (none or several)
+      :Data error: list supported / matching formats; <<#pink>>
+      stop
+    endif
+  endif
+  if (All of the format's required columns present?) then (no)
+    :Data error: format + missing columns; <<#pink>>
+    stop
+  endif
+}
+if (All files in the same format?) then (no)
+  :Data error: each file and its format; <<#pink>>
+  stop
+endif
+:Load from book (read only): accounts (name, code, placeholder)\nand GnuCash's CSV account map;
+partition "For every non-blank row of every file" {
+  :Parse date (format's date format) and amounts (exact decimal);
+  if (Valid by the format's amount convention and all fields valid?) then (yes)
+    :Signed amount (money out negative);
+    :Create record with format, file + line number;
+  else (no)
+    :Collect row error (line, field);
+  endif
+}
+if (Format has an account column?) then (yes)
+  partition "For every account value in the files" {
+    if (Account appears in more than one file?) then (yes)
+      :Collect error: account (last 4 digits) + files;
+    endif
+    :Resolve: CSV account map first,\nthen account code (digits only);
+    if (Mapped?) then (yes)
+      if (Exactly one non-placeholder account?) then (yes)
+        :Attach account to its records;
+      else (no)
+        :Collect mapping error (last 4 digits);
+      endif
+    else (no: not tracked in GnuCash)
+      :Skip its rows (no records, no balance check);
+      :Add summary warning (last 4 digits, row count);
+    endif
+  }
+else (no)
+  if (More than one file?) then (yes)
+    :Collect error: one file per run for this format;
+  endif
+  if (User named a GnuCash account that exists and is not a placeholder?) then (yes)
+    :Attach it to every record;
+  else (no)
+    :Collect error: an account must be named / is invalid;
+  endif
+endif
+if (Format has a balance column?) then (yes)
+  :Per mapped account: check balance chain, oldest to newest;
+  if (Any break?) then (yes)
+    :Collect balance error (last 4 digits, lines);
+  endif
+endif
+if (Any collected errors?) then (yes)
+  :Print every error, exit with data-error code; <<#pink>>
+  stop
+else (no)
+  if (Any records?) then (no)
+    :Notice: no transactions found;
+  else (yes)
+    :Print format used, per-account summary\n(balances "not available" without a balance column)\nand warnings for skipped accounts; <<#palegreen>>
+  endif
+  :Exit success (book and exports unchanged);
+  stop
+endif
+@enduml
