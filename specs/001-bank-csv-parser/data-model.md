@@ -27,11 +27,11 @@ One definition from the formats file ([contract](contracts/formats-file.md)).
 
 - `DebitCreditAmount(debit_column, credit_column)`: exactly one set per row; debit is money
   out (negative).
-- `SignedAmount(column, money_out)`: `money_out` is `"negative"` or `"positive"`; the stored
-  amount is always money-out-negative.
+- `SignedAmount(column, money_out)`: `money_out` is a `MoneyOut` (`"negative"` or
+  `"positive"`); the stored amount is always money-out-negative.
 - **Derived** `required_columns`: every column named above (the header must contain all of
   them; extra columns are ignored). A header *matches* a format when it contains all its
-  required columns (FR-018).
+  required columns (FR-018); `missing_columns(header)` lists the ones it lacks.
 - **Validation** (FR-022): load fails with `FormatsFileError` naming file, format and setting
   for: invalid TOML, missing setting, unknown key, bad date pattern, unknown
   `amount.style` or `money_out`, duplicate `name`, or the same column used for two roles.
@@ -55,7 +55,9 @@ Read-only snapshot of one GnuCash account (from `book.py`).
 | `by_guid` | `Mapping[str, BookAccount]` | |
 | `csv_account_map` | `Mapping[str, str]` | CSV key → account GUID (R2) |
 
-Methods: `by_full_name(name)`, `codes()`. Built by `load_book_accounts(path)`.
+Methods: `by_full_name(name)`, `codes()` (the accounts that have a code). Built by
+`load_book_accounts(path)`. A CSV account map key mapped to two different accounts is a
+`BookError`, never a guess.
 
 ## ExportRow (`parsers/csv_export.py`, internal)
 
@@ -111,8 +113,9 @@ The neutral record every later feature consumes (FR-011).
 
 ## Problems and errors (`errors.py`)
 
-- `Problem`: `file: Path | None`, `line: int | None`, `field: str | None`, `message: str`.
-  Rendered as `file:line: field: message` (CLI contract).
+- `Problem`: `file: Path | None`, `line: int | None`, `end_line: int | None` (for a line
+  range such as a balance break), `field: str | None`, `message: str`. Rendered as
+  `file:line[-end_line]: field: message` (CLI contract); unknown parts are left out.
 - `ImporterError` (base) → `UsageError` (exit 2: bad options, or a path that does not exist
   or cannot be opened, FR-015), `DataError` (exit 3, content errors; carries
   `problems: tuple[Problem, ...]` so all problems are reported at once, FR-009),

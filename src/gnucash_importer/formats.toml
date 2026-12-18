@@ -1,0 +1,18 @@
+# Export formats the importer knows. Schema: specs/001-bank-csv-parser/contracts/formats-file.md
+# Pass your own file with `--formats PATH` to replace this one entirely.
+
+[[format]]
+name = "debit-credit-balance"
+date_column = "Date"
+narrative_column = "Narrative"
+date_format = "%d/%m/%Y"
+row_order = "newest-first"
+account_column = "Bank Account"
+balance_column = "Balance"
+category_column = "Categories"
+bank_id_column = "Serial"
+
+[format.amount]
+style = "debit-credit"
+debit_column = "Debit Amount"
+credit_column = "Credit Amount"

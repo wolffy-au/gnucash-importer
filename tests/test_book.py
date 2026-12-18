@@ -1,0 +1,147 @@
+import gzip
+import hashlib
+from pathlib import Path
+
+import pytest
+
+from fixtures import parser_book as pb
+from gnucash_importer.book import BookAccounts, load_book_accounts
+from gnucash_importer.errors import BookError
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_gzip_and_plain_books_give_the_same_accounts(
+    book_path: Path, plain_book_path: Path
+) -> None:
+    assert load_book_accounts(book_path) == load_book_accounts(plain_book_path)
+
+
+def test_full_names_exclude_the_root(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    names = {account.full_name for account in accounts.by_guid.values()}
+    assert "Assets:Bank:Everyday" in names
+    assert "Liabilities:Home Loan" in names
+    assert not any(name.startswith("Root Account") for name in names)
+    assert pb.ROOT_GUID not in accounts.by_guid
+
+
+def test_code_type_and_placeholder_are_read(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    everyday = accounts.by_guid[pb.EVERYDAY_GUID]
+    assert everyday.code == "000-111 222333"
+    assert everyday.account_type == "BANK"
+    assert everyday.placeholder is False
+    bank = accounts.by_guid[pb.BANK_GUID]
+    assert bank.placeholder is True
+    assert bank.code == "000-555 666-777"
+    assert accounts.by_guid[pb.HOME_LOAN_GUID].code is None
+
+
+def test_an_account_with_lots_keeps_its_own_guid(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    assert accounts.by_guid[pb.SHARES_GUID].full_name == "Assets:Shares"
+    assert pb.LOT_GUID not in accounts.by_guid
+
+
+def test_csv_account_map_maps_keys_to_guids(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    assert accounts.csv_account_map == {
+        pb.HOME_LOAN_NUMBER: pb.HOME_LOAN_GUID,
+        pb.STALE_NUMBER: pb.DELETED_GUID,
+    }
+
+
+def test_reading_stops_at_the_first_transaction(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    assert len(accounts.by_guid) == 9  # every account but the root; no template accounts
+
+
+def test_reading_stops_at_templates_when_there_are_no_transactions(tmp_path: Path) -> None:
+    text = pb.book_xml().replace(pb._TRANSACTION, "")
+    path = tmp_path / "no-transactions.gnucash"
+    path.write_text(text, encoding="utf-8")
+    assert len(load_book_accounts(path).by_guid) == 9
+
+
+def test_a_book_with_only_accounts_is_read_to_the_end(tmp_path: Path) -> None:
+    text = pb.book_xml().replace(pb._TRANSACTION, "").replace(pb._TEMPLATES, "")
+    path = tmp_path / "accounts-only.gnucash"
+    path.write_text(text, encoding="utf-8")
+    assert len(load_book_accounts(path).by_guid) == 9
+
+
+def test_the_book_file_is_unchanged(book_path: Path) -> None:
+    before = _sha256(book_path)
+    load_book_accounts(book_path)
+    assert _sha256(book_path) == before
+
+
+def test_by_full_name_and_codes(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    everyday = accounts.by_full_name("Assets:Bank:Everyday")
+    assert everyday is not None and everyday.guid == pb.EVERYDAY_GUID
+    assert accounts.by_full_name("Assets:Nope") is None
+    coded = {account.guid for account in accounts.codes()}
+    assert coded == {
+        pb.BANK_GUID,
+        pb.EVERYDAY_GUID,
+        pb.BILLS_GUID,
+        pb.OLD_SAVINGS_GUID,
+        pb.SPARE_GUID,
+    }
+
+
+def test_book_accounts_can_be_built_directly() -> None:
+    empty = BookAccounts(by_guid={}, csv_account_map={})
+    assert empty.codes() == ()
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"not xml at all",
+        b"<?xml version='1.0'?><other/>",
+        b"SQLite format 3\x00",
+        b"\x1f\x8b\x08 truncated gzip",
+        gzip.compress(b"<gnc-v2><unclosed>"),
+        b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><gnc-v2>&a;</gnc-v2>',
+    ],
+    ids=["empty", "text", "other-xml", "sqlite", "bad-gzip", "broken-xml", "entities"],
+)
+def test_a_file_that_is_not_an_xml_book_is_a_book_error(tmp_path: Path, content: bytes) -> None:
+    path = tmp_path / "bad.gnucash"
+    path.write_bytes(content)
+    with pytest.raises(BookError) as caught:
+        load_book_accounts(path)
+    (problem,) = caught.value.problems
+    assert problem.file == path
+
+
+def test_a_csv_map_key_mapped_to_two_accounts_is_a_book_error(tmp_path: Path) -> None:
+    text = pb.book_xml().replace(
+        "<act:code>444555</act:code>\n",
+        "<act:code>444555</act:code>\n"
+        + "  <act:slots>\n"
+        + pb._csv_map({pb.HOME_LOAN_NUMBER: pb.BILLS_GUID})
+        + "  </act:slots>\n",
+    )
+    path = tmp_path / "conflict.gnucash"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(BookError) as caught:
+        load_book_accounts(path)
+    assert "csv-account-map" in caught.value.problems[0].message
+    assert pb.HOME_LOAN_NUMBER not in str(caught.value)
+
+
+def test_a_parent_cycle_does_not_loop_forever(tmp_path: Path) -> None:
+    loop_guid = "00000000000000000000000000000fff"
+    cyclic = pb._account("Loop", loop_guid, "ASSET", loop_guid)
+    path = tmp_path / "cycle.gnucash"
+    path.write_text(
+        pb.book_xml().replace(pb._TRANSACTION, cyclic + pb._TRANSACTION), encoding="utf-8"
+    )
+    assert load_book_accounts(path).by_guid[loop_guid].full_name == "Loop"

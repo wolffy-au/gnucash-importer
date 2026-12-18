@@ -13,7 +13,8 @@ package parsers.formats {
     balance_column : str | None
     category_column : str | None
     bank_id_column : str | None
-    required_columns() : frozenset[str]
+    required_columns : tuple[str, ...]
+    missing_columns(header) : tuple[str, ...]
     matches(header) : bool
   }
   interface AmountRule
@@ -23,14 +24,18 @@ package parsers.formats {
   }
   class SignedAmount <<frozen>> {
     column : str
-    money_out : str
+    money_out : MoneyOut
+  }
+  enum MoneyOut {
+    NEGATIVE
+    POSITIVE
   }
   enum RowOrder {
     NEWEST_FIRST
     OLDEST_FIRST
   }
   class FormatRegistry <<frozen>> {
-    source : Path
+    source : str
     formats : tuple[ExportFormat, ...]
     load(path | None) : FormatRegistry
     recognise(header) : ExportFormat
@@ -60,6 +65,7 @@ package book {
     by_guid : Mapping[str, BookAccount]
     csv_account_map : Mapping[str, str]
     by_full_name(name) : BookAccount | None
+    codes() : tuple[BookAccount, ...]
   }
 }
 package mapping {
@@ -130,8 +136,10 @@ package errors {
   class Problem <<frozen>> {
     file : Path | None
     line : int | None
+    end_line : int | None
     field : str | None
     message : str
+    render() : str
   }
   class ImporterError
   class UsageError
@@ -145,6 +153,7 @@ AmountRule <|.. DebitCreditAmount
 AmountRule <|.. SignedAmount
 ExportFormat *-- AmountRule
 ExportFormat --> RowOrder
+SignedAmount --> MoneyOut
 FormatRegistry *-- "1..*" ExportFormat
 ParsedExport *-- "0..*" ExportRow
 ParsedExport o-- "0..*" Problem
