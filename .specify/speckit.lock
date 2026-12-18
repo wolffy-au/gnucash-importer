@@ -1,0 +1,5 @@
+{
+  "speckit_version": "none",
+  "integration": "claude",
+  "note": "Pinned Spec Kit version. Scaffolding is git-ignored and rebuilt by .devcontainer/post-create.sh. After a rebuild reports a version change, review and commit the bumped speckit_version here."
+}

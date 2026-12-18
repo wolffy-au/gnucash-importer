@@ -1,0 +1,41 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Poetry
+        run: |
+          pipx install poetry
+          pipx inject poetry poetry-plugin-export
+      - name: Lock file in sync (never auto-updated)
+        run: poetry check --lock
+      - name: Install dependencies
+        run: poetry install --with test,lint,dev
+      - name: Pre-commit hooks (whitespace, ruff, lock)
+        run: poetry run pre-commit run --all-files --show-diff-on-failure
+      - name: Type check
+        run: poetry run mypy src/
+      - name: Dependency vulnerability audit
+        run: |
+          mkdir -p build
+          poetry export -f requirements.txt --without-hashes --all-groups -o build/requirements.txt
+          poetry run pip-audit -r build/requirements.txt --no-deps --disable-pip
+      - name: Tests
+        run: poetry run pytest --cov-fail-under=80

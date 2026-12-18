@@ -1,0 +1,70 @@
+[project]
+name = "gnucash-importer"
+version = "0.1.0"
+description = "Import bank CSV exports into a GnuCash book with AI-assisted categorisation."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "gnewcash>=1.4.0,<2.0.0",
+]
+
+[project.scripts]
+gnucash-importer = "gnucash_importer.cli:main"
+
+[dependency-groups]
+test = [
+    "pytest>=8.0,<9.0",
+    "pytest-cov>=6.0,<8.0",
+]
+lint = [
+    "ruff>=0.14,<1.0",
+    "mypy>=1.19,<3.0",
+    "pip-audit>=2.10,<3.0",
+]
+dev = [
+    "pre-commit>=4.0,<5.0",
+    "commitizen>=4.11,<5.0",
+]
+
+[tool.poetry]
+packages = [{ include = "gnucash_importer", from = "src" }]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+# Ported agent/skill tooling is vendored; not restyled here.
+exclude = [".claude", ".specify"]
+force-exclude = true
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "C4", "I", "N", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"scripts/**" = ["E501", "S", "B", "C4", "UP", "N"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+explicit_package_bases = true
+warn_unreachable = true
+show_error_codes = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=gnucash_importer --cov-branch --cov-report=term-missing"
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+tag_format = "v$version"
+version_scheme = "pep440"
+version_provider = "pep621"
+update_changelog_on_bump = true
+
+[build-system]
+requires = ["poetry-core>=2.0.0"]
+build-backend = "poetry.core.masonry.api"
