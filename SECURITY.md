@@ -53,5 +53,6 @@ unexpectedly, report it as above.
 ## Dependency Vulnerabilities
 
 Dependencies are monitored by Dependabot (`.github/dependabot.yml`), `pip-audit` in CI,
-Snyk and SonarQube locally (`scripts/pre_push_checks.sh`), and the
+Snyk locally (`scripts/pre_push_checks.sh` runs `pip-audit`, `snyk test` and
+`snyk code test`; SonarQube is not configured), and the
 `vulnerability-remediator` agent.
