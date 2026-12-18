@@ -134,13 +134,13 @@ accounts appear and each record names its file.
 
 ### Tests for User Story 3 (write first, confirm they fail)
 
-- [ ] T032 [P] [US3] Create tests/fixtures/parser-single-account.csv (rows of one account copied from parser-all-accounts.csv), parser-single-account-2.csv (a different account) and parser-header-only.csv (header, no rows)
-- [ ] T033 [P] [US3] Tests in tests/test_summary.py: a single-account run's summary and records equal the corresponding subset of the all-accounts run; records from two files carry their own `source_file` (data-model.md `ImportedTransaction.source_file`)
-- [ ] T034 [P] [US3] End-to-end tests in tests/test_cli.py: two single-account files give `Format: debit-credit-balance (2 files)` and both accounts, exit 0; a header-only file reports "no transactions found" for that file and the other files are still read; header-only alone prints `No transactions found.` and exits 0
+- [X] T032 [P] [US3] Create tests/fixtures/parser-single-account.csv (rows of one account copied from parser-all-accounts.csv), parser-single-account-2.csv (a different account) and parser-header-only.csv (header, no rows)
+- [X] T033 [P] [US3] Tests in tests/test_summary.py: a single-account run's summary and records equal the corresponding subset of the all-accounts run; records from two files carry their own `source_file` (data-model.md `ImportedTransaction.source_file`)
+- [X] T034 [P] [US3] End-to-end tests in tests/test_cli.py: two single-account files give `Format: debit-credit-balance (2 files)` and both accounts, exit 0; a header-only file reports "no transactions found" for that file and the other files are still read; header-only alone prints `No transactions found.` and exits 0
 
 ### Implementation for User Story 3
 
-- [ ] T035 [US3] Handle header-only files in src/gnucash_importer/parsers/csv_export.py and src/gnucash_importer/cli.py: no rows is a per-file notice, not a problem, and the file count in the `Format:` line counts every file read
+- [X] T035 [US3] Handle header-only files in src/gnucash_importer/parsers/csv_export.py and src/gnucash_importer/cli.py: no rows is a per-file notice, not a problem, and the file count in the `Format:` line counts every file read
 
 **Checkpoint**: User Stories 1 to 3 work independently
 

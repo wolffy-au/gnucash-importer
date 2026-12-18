@@ -252,3 +252,44 @@ def test_problems_follow_the_validation_order(
     with pytest.raises(DataError) as caught:
         summarise(rows, _mappings(rows, accounts), fmt)
     assert [p.field for p in caught.value.problems] == ["account …7777", "account …2333"]
+
+
+# --- User story 3: single-account exports and several files -------------------------------
+
+
+def _strip_source(record: ImportedTransaction) -> ImportedTransaction:
+    return dataclasses.replace(record, source_file=Path("-"), source_line=0)
+
+
+def test_a_single_account_run_equals_that_accounts_part_of_the_all_accounts_run(
+    fixtures_dir: Path, fmt: ExportFormat, accounts: BookAccounts
+) -> None:
+    whole = _run(fixtures_dir, fmt, accounts)
+    single = _summarise_fixture(fixtures_dir, "parser-single-account.csv", fmt, accounts)
+    (summary,) = single.summaries
+    assert summary == next(s for s in whole.summaries if s.account == summary.account)
+    subset = [_strip_source(r) for r in whole.records if r.account == summary.account]
+    assert [_strip_source(r) for r in single.records] == subset
+
+
+def test_records_from_two_files_name_their_own_file(
+    fixtures_dir: Path, fmt: ExportFormat, accounts: BookAccounts
+) -> None:
+    first = fixtures_dir / "parser-single-account.csv"
+    second = fixtures_dir / "parser-single-account-2.csv"
+    rows = read_export(first, fmt).rows + read_export(second, fmt).rows
+    result = summarise(rows, _mappings(rows, accounts), fmt, files=[first, second])
+    by_last4 = {r.last4: r.source_file for r in result.records}
+    assert by_last4 == {"2333": first, "4555": second}
+    assert len(result.summaries) == 2
+    assert result.empty_files == ()
+
+
+def test_a_file_with_no_rows_is_listed_as_empty(
+    fixtures_dir: Path, fmt: ExportFormat, accounts: BookAccounts
+) -> None:
+    empty = fixtures_dir / "parser-header-only.csv"
+    full = fixtures_dir / "parser-single-account.csv"
+    rows = read_export(full, fmt).rows
+    result = summarise(rows, _mappings(rows, accounts), fmt, files=[empty, full])
+    assert result.empty_files == (empty,)

@@ -130,6 +130,7 @@ package summary {
     records : tuple[ImportedTransaction, ...]
     summaries : tuple[AccountSummary, ...]
     skipped : tuple[SkippedAccount, ...]
+    empty_files : tuple[Path, ...]
   }
 }
 package errors {

@@ -236,3 +236,40 @@ def test_no_full_account_number_is_ever_shown_or_logged(
     for number in FIXTURE_ACCOUNT_NUMBERS:
         for text in (out, err, logged):
             assert number not in text
+
+
+# --- User story 3: single-account exports and several files -------------------------------
+
+
+def test_two_single_account_files_are_summarised_together(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    files = [
+        str(fixtures_dir / f) for f in ("parser-single-account.csv", "parser-single-account-2.csv")
+    ]
+    assert main(["read", *files, "--book", str(book_path)]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "Format: debit-credit-balance (2 files)"
+    assert [line.split()[0] for line in lines[3:]] == ["Assets:Bank:Bills", "Assets:Bank:Everyday"]
+
+
+def test_a_header_only_file_among_others_is_a_notice(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty = str(fixtures_dir / "parser-header-only.csv")
+    full = str(fixtures_dir / "parser-single-account.csv")
+    assert main(["read", empty, full, "--book", str(book_path)]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == "Format: debit-credit-balance (2 files)"
+    assert lines[1] == f"{empty}: no transactions found"
+    assert lines[-1].split()[0] == "Assets:Bank:Everyday"
+
+
+def test_a_header_only_file_alone_finds_no_transactions(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    empty = str(fixtures_dir / "parser-header-only.csv")
+    assert main(["read", empty, "--book", str(book_path)]) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[:2] == ["Format: debit-credit-balance (1 file)", f"{empty}: no transactions found"]
+    assert lines[-1] == "No transactions found."

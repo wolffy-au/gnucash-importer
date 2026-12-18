@@ -91,7 +91,7 @@ def read_exports(exports: Sequence[Path], book: Path) -> RunResult:
     accounts = load_book_accounts(book)
     values = dict.fromkeys(row.account_value for row in rows)
     mappings = {value: resolve_account(value or "", accounts) for value in values}
-    return summarise(rows, mappings, recognised[0][1], earlier=problems)
+    return summarise(rows, mappings, recognised[0][1], files=exports, earlier=problems)
 
 
 def _check_paths(paths: Sequence[tuple[str, Path]]) -> None:
@@ -130,6 +130,8 @@ def print_result(result: RunResult, file_count: int, out: TextIO) -> None:
     """Print the format line, the per-account summary table and skipped-account warnings."""
     files = "file" if file_count == 1 else "files"
     print(f"Format: {result.format_name} ({file_count} {files})", file=out)
+    for empty in result.empty_files:
+        print(f"{empty}: no transactions found", file=out)
     if result.summaries:
         print(file=out)
         rows = [SUMMARY_HEADINGS, *(_summary_cells(summary) for summary in result.summaries)]
