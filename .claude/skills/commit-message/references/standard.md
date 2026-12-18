@@ -51,9 +51,11 @@ Derived from the scopes already in this repo's history plus its main areas.
 - `parsers`: bank-export parsers (`parsers/`)
 - `categorize`: rules + AI-assisted categorisation (`categorize.py`)
 - `dedupe`: duplicate detection (`dedupe.py`)
-- `book`: GnuCash book access via gnewcash, backup and write path (`book.py`)
+- `book`: GnuCash book access, backup and write path (`book.py`)
 - `review`: interactive approve/edit loop (`review.py`)
-- `models`: in-flight import records (`models.py`)
+- `models`: in-flight import records and error types (`models.py`, `errors.py`)
+- `mapping`: bank account to GnuCash account resolution (`mapping.py`)
+- `summary`: balance checks and per-account summaries (`summary.py`)
 - `reconcile`: balance reconciliation after import
 - `tests`: test-suite infrastructure (fixtures, `conftest.py`, harness changes)
 
