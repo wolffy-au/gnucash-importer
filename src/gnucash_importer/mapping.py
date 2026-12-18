@@ -11,6 +11,7 @@ from gnucash_importer.book import BookAccounts
 from gnucash_importer.models import BookAccount
 
 SHOWN_DIGITS = 4
+ASCII_DIGITS = frozenset("0123456789")
 
 
 class MappingOutcome(StrEnum):
@@ -43,8 +44,8 @@ class AccountMapping:
 
 
 def digits(value: str) -> str:
-    """Return only the digits of `value`."""
-    return "".join(char for char in value if char.isdigit())
+    """Return only the ASCII digits of `value`."""
+    return "".join(char for char in value if char in ASCII_DIGITS)
 
 
 def last4(value: str) -> str:
@@ -53,20 +54,32 @@ def last4(value: str) -> str:
 
 
 def resolve_account(value: str, accounts: BookAccounts) -> AccountMapping:
-    """Resolve an export account value: CSV account map first, then account codes."""
+    """Resolve an export account value: CSV account map first, then account codes.
+
+    Never guesses: several matching codes are AMBIGUOUS, and a CSV map entry whose account
+    is gone is STALE_MAP without trying the codes (FR-007).
+    """
     shown = last4(value)
     guid = accounts.csv_account_map.get(value)
     if guid is not None:
-        return _resolved(shown, accounts.by_guid[guid], MappingSource.CSV_MAP)
+        account = accounts.by_guid.get(guid)
+        if account is None:
+            return AccountMapping(shown, MappingOutcome.STALE_MAP, source=MappingSource.CSV_MAP)
+        return _found(shown, account, MappingSource.CSV_MAP)
     wanted = digits(value)
+    if not wanted:  # only the CSV account map can hold a value without digits
+        return AccountMapping(shown, MappingOutcome.SKIPPED)
     coded = [(digits(account.code or ""), account) for account in accounts.codes()]
-    exact = [account for code, account in coded if code == wanted]
-    if not exact:
-        exact = [account for code, account in coded if code and wanted.endswith(code)]
-    return _resolved(shown, exact[0], MappingSource.CODE)
+    matches = [account for code, account in coded if code == wanted]
+    if not matches:
+        matches = [account for code, account in coded if code and wanted.endswith(code)]
+    if not matches:
+        return AccountMapping(shown, MappingOutcome.SKIPPED)
+    if len(matches) > 1:
+        return AccountMapping(shown, MappingOutcome.AMBIGUOUS, candidates=tuple(matches))
+    return _found(shown, matches[0], MappingSource.CODE)
 
 
-def _resolved(shown: str, account: BookAccount, source: MappingSource) -> AccountMapping:
-    return AccountMapping(
-        last4=shown, outcome=MappingOutcome.RESOLVED, account=account, source=source
-    )
+def _found(shown: str | None, account: BookAccount, source: MappingSource) -> AccountMapping:
+    outcome = MappingOutcome.PLACEHOLDER if account.placeholder else MappingOutcome.RESOLVED
+    return AccountMapping(shown, outcome, account=account, source=source)

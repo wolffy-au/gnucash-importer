@@ -7,17 +7,22 @@ once (FR-009).
 
 import _csv
 import csv
+import io
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from gnucash_importer.errors import Problem
+from gnucash_importer.errors import DataError, Problem
 from gnucash_importer.parsers.formats import DebitCreditAmount, ExportFormat
 
 ENCODING = "utf-8-sig"  # strips a byte-order mark
 THOUSANDS_SEPARATOR = ","
+# An optional leading minus, digits (optionally grouped in thousands), optional decimals.
+# ASCII digits only: Decimal would also accept other scripts' digits, "NaN" and exponents.
+_NUMBER = re.compile(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|-?\.[0-9]+")
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,39 +49,66 @@ class ParsedExport:
     problems: tuple[Problem, ...]
 
 
-class _RowError(Exception):
-    def __init__(self, field: str, message: str) -> None:
-        super().__init__(message)
-        self.field = field
-        self.message = message
-
-
 def read_header(path: Path) -> tuple[str, ...]:
-    """Return the file's header cells, trimmed; empty when the file has no header."""
-    with path.open(encoding=ENCODING, newline="") as handle:
-        first = next(csv.reader(handle), [])
-    return tuple(cell.strip() for cell in first)
+    """Return the file's header cells, trimmed; empty when the file is empty.
+
+    Raises DataError naming the file when it is not UTF-8 text.
+    """
+    text = _read_text(path)
+    if isinstance(text, Problem):
+        raise DataError([text])
+    return _header(csv.reader(io.StringIO(text, newline="")))
 
 
 def read_export(path: Path, fmt: ExportFormat) -> ParsedExport:
-    """Read every row of the export at `path` in format `fmt`."""
+    """Read every row of the export at `path` in format `fmt`, collecting every problem."""
+    text = _read_text(path)
+    if isinstance(text, Problem):
+        return _failed(path, text)
+    reader = csv.reader(io.StringIO(text, newline=""))
+    header = _header(reader)
+    if not header:
+        return _failed(path, Problem("the file is empty; format not recognised", file=path))
+    missing = fmt.missing_columns(header)
+    if missing:
+        message = f"missing columns for format {fmt.name}: {', '.join(missing)}"
+        return _failed(path, Problem(message, file=path))
+    columns = {name: index for index, name in enumerate(header)}
     rows: list[ExportRow] = []
     problems: list[Problem] = []
-    with path.open(encoding=ENCODING, newline="") as handle:
-        reader = csv.reader(handle)
-        header = tuple(cell.strip() for cell in next(reader, []))
-        columns = {name: index for index, name in enumerate(header)}
-        for line, cells in _records(reader):
-            values = {name: cells[i] if i < len(cells) else "" for name, i in columns.items()}
-            try:
-                rows.append(_row(path, line, values, fmt))
-            except _RowError as error:
-                problems.append(Problem(error.message, file=path, line=line, field=error.field))
+    for line, cells in _records(reader):
+        values = {name: cells[i] if i < len(cells) else "" for name, i in columns.items()}
+        row = _RowReader(path, line, values, fmt)
+        parsed = row.parse()
+        if parsed is None:
+            problems.extend(row.problems)
+        else:
+            rows.append(parsed)
     return ParsedExport(file=path, rows=tuple(rows), problems=tuple(problems))
 
 
+def _read_text(path: Path) -> str | Problem:
+    data = path.read_bytes()
+    try:
+        return data.decode(ENCODING)
+    except UnicodeDecodeError as error:
+        return Problem(
+            f"not valid UTF-8 text (byte {data[error.start]:#04x} at offset {error.start}); "
+            "save the export as UTF-8",
+            file=path,
+        )
+
+
+def _failed(path: Path, problem: Problem) -> ParsedExport:
+    return ParsedExport(file=path, rows=(), problems=(problem,))
+
+
+def _header(reader: Iterator[list[str]]) -> tuple[str, ...]:
+    return tuple(cell.strip() for cell in next(reader, []))
+
+
 def _records(reader: "_csv.Reader") -> Iterator[tuple[int, list[str]]]:
-    """Yield (starting line, cells) for each non-blank record."""
+    """Yield (starting line, cells) for each record that is not blank."""
     previous_end = reader.line_num
     for cells in reader:
         start = previous_end + 1
@@ -85,44 +117,74 @@ def _records(reader: "_csv.Reader") -> Iterator[tuple[int, list[str]]]:
             yield start, cells
 
 
-def _row(path: Path, line: int, values: dict[str, str], fmt: ExportFormat) -> ExportRow:
-    balance_text = _optional(values, fmt.balance_column)
-    return ExportRow(
-        file=path,
-        line=line,
-        account_value=_optional(values, fmt.account_column),
-        date=_date(values[fmt.date_column], fmt),
-        amount=_amount(values, fmt),
-        narrative=values[fmt.narrative_column],
-        balance=(
-            _decimal(balance_text, fmt.balance_column)
-            if balance_text is not None and fmt.balance_column is not None
-            else None
-        ),
-        category=_optional(values, fmt.category_column),
-        bank_id=_optional(values, fmt.bank_id_column),
-    )
+class _RowReader:
+    """Parses one row's fields, recording a problem for each field that is wrong."""
 
+    def __init__(self, path: Path, line: int, values: dict[str, str], fmt: ExportFormat):
+        self.path = path
+        self.line = line
+        self.values = values
+        self.fmt = fmt
+        self.problems: list[Problem] = []
 
-def _optional(values: dict[str, str], column: str | None) -> str | None:
-    if column is None:
-        return None
-    return values[column].strip() or None
+    def parse(self) -> ExportRow | None:
+        """Return the parsed row, or None when any field had a problem."""
+        fmt = self.fmt
+        row_date = self._date()
+        amount = self._amount()
+        balance = self._number(fmt.balance_column) if fmt.balance_column else None
+        if row_date is None or amount is None or self.problems:
+            return None
+        return ExportRow(
+            file=self.path,
+            line=self.line,
+            account_value=self._optional(fmt.account_column),
+            date=row_date,
+            amount=amount,
+            narrative=self.values[fmt.narrative_column],
+            balance=balance,
+            category=self._optional(fmt.category_column),
+            bank_id=self._optional(fmt.bank_id_column),
+        )
 
+    def _problem(self, field: str, message: str) -> None:
+        self.problems.append(Problem(message, file=self.path, line=self.line, field=field))
 
-def _date(text: str, fmt: ExportFormat) -> date:
-    return datetime.strptime(text.strip(), fmt.date_format).date()
+    def _optional(self, column: str | None) -> str | None:
+        return (self.values[column].strip() or None) if column is not None else None
 
+    def _date(self) -> date | None:
+        column = self.fmt.date_column
+        text = self.values[column].strip()
+        try:
+            return datetime.strptime(text, self.fmt.date_format).date()
+        except ValueError:
+            self._problem(
+                column,
+                f'"{text}" is not a valid date for format {self.fmt.name} ({self.fmt.date_format})',
+            )
+            return None
 
-def _amount(values: dict[str, str], fmt: ExportFormat) -> Decimal:
-    rule = fmt.amount
-    if not isinstance(rule, DebitCreditAmount):
-        raise NotImplementedError("signed amounts")  # US4
-    debit = values[rule.debit_column].strip()
-    if debit:
-        return -_decimal(debit, rule.debit_column)
-    return _decimal(values[rule.credit_column].strip(), rule.credit_column)
+    def _amount(self) -> Decimal | None:
+        rule = self.fmt.amount
+        if not isinstance(rule, DebitCreditAmount):
+            raise NotImplementedError("signed amounts")  # US4
+        debit = self.values[rule.debit_column].strip()
+        credit = self.values[rule.credit_column].strip()
+        if bool(debit) == bool(credit):
+            state = "both are set" if debit else "neither is set"
+            self._problem(
+                f"{rule.debit_column}/{rule.credit_column}", f"{state}; exactly one must be"
+            )
+            return None
+        if debit:
+            value = self._number(rule.debit_column)
+            return -value if value is not None else None
+        return self._number(rule.credit_column)
 
-
-def _decimal(text: str, field: str) -> Decimal:
-    return Decimal(text.strip().replace(THOUSANDS_SEPARATOR, ""))
+    def _number(self, column: str) -> Decimal | None:
+        text = self.values[column].strip()
+        if not _NUMBER.fullmatch(text):
+            self._problem(column, f'"{text}" is not a number')
+            return None
+        return Decimal(text.replace(THOUSANDS_SEPARATOR, ""))

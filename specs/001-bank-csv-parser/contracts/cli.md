@@ -50,14 +50,21 @@ import account map or set its account code to import it.
 
 ## Standard error (exit 2 or 3)
 
-One line per problem, all problems at once (FR-009), then a count:
+A data error (exit 3) prints one line per problem, all problems at once (FR-009), then a
+count:
 
 ```text
 export-nov.csv:14: Date: "31/02/2026" is not a valid date for format debit-credit-balance (%d/%m/%Y)
 export-nov.csv:22: Debit Amount/Credit Amount: both are set; exactly one must be
-export-nov.csv: account …7777: matches more than one account code: Assets:Bank:Old Savings, Assets:Bank:Bills
+export-nov.csv: account …7777: matches more than one account code: Assets:Bank:Bills, Assets:Bank:Old Savings; give it a CSV import account map entry in GnuCash or fix the codes
 export-nov.csv:40-41: account …3333: balance does not follow: 950.00 + -20.00 = 930.00, file says 940.00
 4 problems; nothing was read. Fix the export or the GnuCash mapping and run again.
+```
+
+A usage error (exit 2) prints one line and reads nothing:
+
+```text
+gnucash-importer: error: cannot open export export-dec.csv: No such file or directory
 ```
 
 Format line: `FILE[:LINE[-LINE]]: [FIELD or account …NNNN:] message`. No narrative text, amounts
