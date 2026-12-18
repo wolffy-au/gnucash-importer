@@ -9,12 +9,14 @@ scaled down: this is a small single-purpose CLI, not a layered product.
 
 CLI that reads a bank CSV export, categorises each transaction (explicit rules first, AI
 fallback with confidence scores and human approval), skips duplicates, reconciles balances,
-and writes into a GnuCash book via [gnewcash](https://pypi.org/project/gnewcash/). Local,
-single-user: no API, no database, no web UI.
+and writes into a GnuCash book. Local, single-user: no API, no database, no web UI.
 
 ## Active Technologies
 
-- Python 3.12 (`>=3.12,<3.13`), Poetry, `gnewcash` (MIT; round-trips plain and gzip XML).
+- Python 3.12 (`>=3.12,<3.13`), Poetry. `defusedxml` reads the book's accounts (`book.py`:
+  streaming, read-only, plain or gzip XML). `gnewcash` (MIT) stays a dependency for the
+  planned write path, but 1.4.0 cannot load books with lots (pbromwelljr/gnewcash#49), so it
+  must be re-evaluated before that feature.
 - Tests: `pytest` + `pytest-cov` (80% gate in CI). Lint/types: `ruff`, `mypy` (strict).
 - Security: `pip-audit` (CI), Snyk and SonarQube (local), Dependabot.
 - Process: Spec Kit (`.specify/`, `speckit-*` skills), Claude Code agents/skills, commitizen.
@@ -22,11 +24,11 @@ single-user: no API, no database, no web UI.
 ## Project Structure
 
 ```text
-src/gnucash_importer/   # cli, parsers/, categorize, dedupe, book, review, models
+src/gnucash_importer/   # cli, parsers/, book, mapping, summary, models, errors
 tests/                  # one test_<module>.py per module, positive + negative cases
 tests/fixtures/         # SYNTHETIC data only
 scripts/                # pre_commit_checks.sh, pre_push_checks.sh, check_commit_messages.py
-specs/                  # Spec Kit feature specs (once created)
+specs/                  # Spec Kit feature specs (001-bank-csv-parser)
 .claude/                # tracked agents/ and skills/ (everything else there is local)
 .specify/               # Spec Kit: memory/ and speckit.lock tracked, scaffolding regenerated
 ```
