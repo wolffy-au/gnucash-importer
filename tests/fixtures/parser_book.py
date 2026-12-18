@@ -1,0 +1,239 @@
+"""Write a small synthetic GnuCash XML book for the parser tests.
+
+`.gnucash` files are git-ignored, so the tests generate this book into a temporary folder.
+All names, codes and account numbers are invented. The book covers what the parser has to
+cope with in real books: account codes with separators, a code that omits leading digits,
+two codes that both suffix-match one number, GnuCash's CSV account map (including a stale
+entry), a placeholder account with a code, and an account holding lots (whose `<lot:id>`
+must not be mistaken for the account's id).
+
+Run directly to write the book to a path: `python tests/fixtures/parser_book.py OUT`.
+"""
+
+import gzip as gzip_module
+import sys
+from pathlib import Path
+
+ROOT_GUID = "00000000000000000000000000000001"
+ASSETS_GUID = "00000000000000000000000000000002"
+BANK_GUID = "00000000000000000000000000000003"
+EVERYDAY_GUID = "00000000000000000000000000000004"
+BILLS_GUID = "00000000000000000000000000000005"
+OLD_SAVINGS_GUID = "00000000000000000000000000000006"
+SPARE_GUID = "00000000000000000000000000000007"
+LIABILITIES_GUID = "00000000000000000000000000000008"
+HOME_LOAN_GUID = "00000000000000000000000000000009"
+SHARES_GUID = "0000000000000000000000000000000a"
+LOT_GUID = "0000000000000000000000000000000b"
+DELETED_GUID = "0000000000000000000000000000dead"
+
+# Export account numbers (invented) and how each resolves against this book.
+EVERYDAY_NUMBER = "000111222333"  # digits equal Everyday's code "000-111 222333"
+BILLS_NUMBER = "000333444555"  # Bills' code "444555" is its only digit suffix
+AMBIGUOUS_NUMBER = "000888887777"  # suffix of both "7777" and "87777"
+HOME_LOAN_NUMBER = "000999000111"  # CSV account map key for Home Loan
+STALE_NUMBER = "000666000666"  # CSV account map key whose account was deleted
+PLACEHOLDER_NUMBER = "000555666777"  # code of the placeholder account Assets:Bank
+UNMAPPED_NUMBER = "000222000888"  # in neither the map nor any code
+
+_HEADER = """<?xml version="1.0" encoding="utf-8" ?>
+<gnc-v2
+     xmlns:gnc="http://www.gnucash.org/XML/gnc"
+     xmlns:act="http://www.gnucash.org/XML/act"
+     xmlns:book="http://www.gnucash.org/XML/book"
+     xmlns:cd="http://www.gnucash.org/XML/cd"
+     xmlns:cmdty="http://www.gnucash.org/XML/cmdty"
+     xmlns:slot="http://www.gnucash.org/XML/slot"
+     xmlns:split="http://www.gnucash.org/XML/split"
+     xmlns:trn="http://www.gnucash.org/XML/trn"
+     xmlns:ts="http://www.gnucash.org/XML/ts"
+     xmlns:lot="http://www.gnucash.org/XML/lot">
+<gnc:count-data cd:type="book">1</gnc:count-data>
+<gnc:book version="2.0.0">
+<book:id type="guid">000000000000000000000000000000b0</book:id>
+<gnc:count-data cd:type="commodity">1</gnc:count-data>
+<gnc:count-data cd:type="account">10</gnc:count-data>
+<gnc:count-data cd:type="transaction">1</gnc:count-data>
+<gnc:commodity version="2.0.0">
+  <cmdty:space>CURRENCY</cmdty:space>
+  <cmdty:id>AUD</cmdty:id>
+</gnc:commodity>
+"""
+
+_TRANSACTION = f"""<gnc:transaction version="2.0.0">
+  <trn:id type="guid">000000000000000000000000000000c0</trn:id>
+  <trn:currency>
+    <cmdty:space>CURRENCY</cmdty:space>
+    <cmdty:id>AUD</cmdty:id>
+  </trn:currency>
+  <trn:date-posted>
+    <ts:date>2026-11-01 10:59:00 +0000</ts:date>
+  </trn:date-posted>
+  <trn:description>Opening balance</trn:description>
+  <trn:splits>
+    <trn:split>
+      <split:id type="guid">000000000000000000000000000000c1</split:id>
+      <split:value>10000/100</split:value>
+      <split:quantity>10000/100</split:quantity>
+      <split:account type="guid">{EVERYDAY_GUID}</split:account>
+    </trn:split>
+  </trn:splits>
+</gnc:transaction>
+"""
+
+# A template account after the transactions, as GnuCash writes scheduled-transaction
+# templates. The reader must stop before it.
+_TEMPLATES = """<gnc:template-transactions>
+<gnc:account version="2.0.0">
+  <act:name>Template Root</act:name>
+  <act:id type="guid">000000000000000000000000000000d0</act:id>
+  <act:type>ROOT</act:type>
+</gnc:account>
+</gnc:template-transactions>
+"""
+
+_FOOTER = "</gnc:book>\n</gnc-v2>\n"
+
+
+def _slot(key: str, value_type: str, value: str) -> str:
+    return (
+        f"    <slot>\n      <slot:key>{key}</slot:key>\n"
+        f'      <slot:value type="{value_type}">{value}</slot:value>\n    </slot>\n'
+    )
+
+
+# GnuCash's Bayesian matching data also lives under import-map; the reader must ignore it.
+_BAYES_MAP = """    <slot>
+      <slot:key>import-map</slot:key>
+      <slot:value type="frame">
+        <slot>
+          <slot:key>import-map-bayes</slot:key>
+          <slot:value type="frame">
+            <slot>
+              <slot:key>COFFEE</slot:key>
+              <slot:value type="frame"/>
+            </slot>
+          </slot:value>
+        </slot>
+      </slot:value>
+    </slot>
+"""
+
+
+def _csv_map(entries: dict[str, str]) -> str:
+    inner = "".join(
+        f"            <slot>\n              <slot:key>{key}</slot:key>\n"
+        f'              <slot:value type="guid">{guid}</slot:value>\n            </slot>\n'
+        for key, guid in entries.items()
+    )
+    return (
+        "    <slot>\n      <slot:key>import-map</slot:key>\n"
+        '      <slot:value type="frame">\n'
+        "        <slot>\n          <slot:key>csv-account-map</slot:key>\n"
+        f'          <slot:value type="frame">\n{inner}          </slot:value>\n'
+        "        </slot>\n      </slot:value>\n    </slot>\n"
+    )
+
+
+def _account(
+    name: str,
+    guid: str,
+    account_type: str,
+    parent: str | None,
+    *,
+    code: str | None = None,
+    slots: str = "",
+    lots: str = "",
+) -> str:
+    parts = [
+        '<gnc:account version="2.0.0">\n',
+        f"  <act:name>{name}</act:name>\n",
+        f'  <act:id type="guid">{guid}</act:id>\n',
+        f"  <act:type>{account_type}</act:type>\n",
+    ]
+    if account_type != "ROOT":
+        parts.append(
+            "  <act:commodity>\n    <cmdty:space>CURRENCY</cmdty:space>\n"
+            "    <cmdty:id>AUD</cmdty:id>\n  </act:commodity>\n"
+            "  <act:commodity-scu>100</act:commodity-scu>\n"
+        )
+    if code is not None:
+        parts.append(f"  <act:code>{code}</act:code>\n")
+    if slots:
+        parts.append(f"  <act:slots>\n{slots}  </act:slots>\n")
+    if parent is not None:
+        parts.append(f'  <act:parent type="guid">{parent}</act:parent>\n')
+    parts.append(lots)
+    parts.append("</gnc:account>\n")
+    return "".join(parts)
+
+
+_LOTS = f"""  <act:lots>
+    <gnc:lot version="2.0.0">
+      <lot:id type="guid">{LOT_GUID}</lot:id>
+      <lot:slots>
+        <slot>
+          <slot:key>title</slot:key>
+          <slot:value type="string">Lot 1</slot:value>
+        </slot>
+      </lot:slots>
+    </gnc:lot>
+  </act:lots>
+"""
+
+
+def book_xml() -> str:
+    """Return the synthetic book as XML text."""
+    accounts = [
+        _account("Root Account", ROOT_GUID, "ROOT", None),
+        _account("Assets", ASSETS_GUID, "ASSET", ROOT_GUID),
+        _account(
+            "Bank",
+            BANK_GUID,
+            "BANK",
+            ASSETS_GUID,
+            code="000-555 666-777",
+            slots=_slot("placeholder", "string", "true"),
+        ),
+        _account(
+            "Everyday",
+            EVERYDAY_GUID,
+            "BANK",
+            BANK_GUID,
+            code="000-111 222333",
+            slots=_BAYES_MAP,
+        ),
+        _account("Bills", BILLS_GUID, "BANK", BANK_GUID, code="444555"),
+        _account("Old Savings", OLD_SAVINGS_GUID, "BANK", BANK_GUID, code="7777"),
+        _account("Spare", SPARE_GUID, "BANK", BANK_GUID, code="8 7777"),
+        _account(
+            "Shares",
+            SHARES_GUID,
+            "STOCK",
+            ASSETS_GUID,
+            slots=_slot("notes", "string", "Holds lots"),
+            lots=_LOTS,
+        ),
+        _account("Liabilities", LIABILITIES_GUID, "LIABILITY", ROOT_GUID),
+        _account(
+            "Home Loan",
+            HOME_LOAN_GUID,
+            "LIABILITY",
+            LIABILITIES_GUID,
+            slots=_csv_map({HOME_LOAN_NUMBER: HOME_LOAN_GUID, STALE_NUMBER: DELETED_GUID}),
+        ),
+    ]
+    return _HEADER + "".join(accounts) + _TRANSACTION + _TEMPLATES + _FOOTER
+
+
+def write_book(path: Path, *, gzip: bool) -> Path:
+    """Write the synthetic book to `path`, gzip-compressed like GnuCash's default or plain."""
+    data = book_xml().encode("utf-8")
+    path.write_bytes(gzip_module.compress(data) if gzip else data)
+    return path
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: parser_book.py OUTPUT.gnucash")
+    print(write_book(Path(sys.argv[1]), gzip=True))
