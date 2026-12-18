@@ -13,6 +13,8 @@ repos:
         exclude: ^(specs/.+/diagrams/.+\.svg|tests/fixtures/.+\.csv)$
       - id: check-yaml
       - id: check-toml
+        # Deliberately invalid formats files test the importer's own TOML error.
+        exclude: ^tests/fixtures/parser-formats-invalid-.+\.toml$
       - id: check-merge-conflict
       - id: check-added-large-files
         exclude: (^|/)poetry\.lock$
