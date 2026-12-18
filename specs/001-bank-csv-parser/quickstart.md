@@ -10,10 +10,16 @@ entities in [data-model.md](data-model.md).
 poetry install --all-groups
 ```
 
-Synthetic fixtures (committed, no real data) under `tests/fixtures/parser/`:
-`all-accounts.csv`, `single-account.csv`, `defects/*.csv`, `book.gnucash` (gzip XML with lots,
-a CSV account map entry, codes with separators, a suffix-only code, and a placeholder), and
-`formats/test-formats.toml` (adds a format with no account or balance column).
+Synthetic fixtures (committed, no real data) in `tests/fixtures/`: `parser-all-accounts.csv`,
+`parser-single-account.csv`, `parser-single-account-2.csv`, `parser-defect-*.csv`,
+`parser-no-account-no-balance.csv`, `parser-unknown-header.csv`, and
+`parser-test-formats.toml` (adds a format with no account or balance column). `.gnucash` files
+are git-ignored, so the synthetic book (gzip XML with lots, a CSV account map entry, codes with
+separators, a suffix-only code and a placeholder) is generated:
+
+```bash
+poetry run python tests/fixtures/parser_book.py /tmp/parser-book.gnucash
+```
 
 ## 1. Automated suite
 
@@ -27,8 +33,8 @@ lines and branches (critical path, TECHNICAL.md).
 ## 2. Happy path (US1)
 
 ```bash
-poetry run gnucash-importer read tests/fixtures/parser/all-accounts.csv \
-  --book tests/fixtures/parser/book.gnucash
+poetry run gnucash-importer read tests/fixtures/parser-all-accounts.csv \
+  --book /tmp/parser-book.gnucash
 echo "exit $?"
 ```
 
@@ -39,8 +45,8 @@ account (FR-023); `exit 0`. `sha256sum` of the book and export are unchanged (SC
 ## 3. Several files (US3, FR-002)
 
 ```bash
-poetry run gnucash-importer read tests/fixtures/parser/single-account.csv \
-  tests/fixtures/parser/single-account-2.csv --book tests/fixtures/parser/book.gnucash
+poetry run gnucash-importer read tests/fixtures/parser-single-account.csv \
+  tests/fixtures/parser-single-account-2.csv --book /tmp/parser-book.gnucash
 ```
 
 Expected: both accounts in one summary; `exit 0`. Passing `all-accounts.csv` twice gives a data
@@ -49,8 +55,8 @@ error naming the repeated account and both files; `exit 3`.
 ## 4. Defects (US2)
 
 ```bash
-for f in tests/fixtures/parser/defects/*.csv; do
-  poetry run gnucash-importer read "$f" --book tests/fixtures/parser/book.gnucash; echo "exit $?"
+for f in tests/fixtures/parser-defect-*.csv; do
+  poetry run gnucash-importer read "$f" --book /tmp/parser-book.gnucash; echo "exit $?"
 done
 ```
 
@@ -61,12 +67,12 @@ contains a full account number (SC-003).
 
 ```bash
 # second format, defined only in a test formats file, needs a named account
-poetry run gnucash-importer read tests/fixtures/parser/no-account-no-balance.csv \
-  --book tests/fixtures/parser/book.gnucash \
-  --formats tests/fixtures/parser/formats/test-formats.toml --account "Assets:Bank:Everyday"
+poetry run gnucash-importer read tests/fixtures/parser-no-account-no-balance.csv \
+  --book /tmp/parser-book.gnucash \
+  --formats tests/fixtures/parser-test-formats.toml --account "Assets:Bank:Everyday"
 # unknown header
-poetry run gnucash-importer read tests/fixtures/parser/unknown-header.csv \
-  --book tests/fixtures/parser/book.gnucash
+poetry run gnucash-importer read tests/fixtures/parser-unknown-header.csv \
+  --book /tmp/parser-book.gnucash
 ```
 
 Expected: the first succeeds with `n/a` balances (`exit 0`); without `--account` it is a data
