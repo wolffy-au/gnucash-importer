@@ -71,7 +71,9 @@ the gate skips it with a warning when no token is set.
   human-merged PR ([`RELEASE.md`](RELEASE.md)).
 - Tests: one `tests/test_<module>.py` per module, positive and negative cases.
 - Feature work may be spec-driven: `speckit-specify` → `speckit-plan` → `speckit-tasks` →
-  `speckit-implement`, against `.specify/memory/constitution.md`.
+  `speckit-implement`, against `.specify/memory/constitution.md`. During
+  `speckit-implement`, tasks marked [P] may be run in parallel by subagents, each limited to
+  its task's files; the main session checks their work and runs the gate before the next task.
 - Specs and plans carry PlantUML UML diagrams: consider all 14 UML types per feature and
   record which are used ([`specs/TECHNICAL.md`](specs/TECHNICAL.md#uml-diagrams-in-specs)).
 - Before a PR run the `pr-preflight` skill; after it merges, `pr-wrapup`.
