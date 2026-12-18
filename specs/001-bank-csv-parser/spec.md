@@ -168,6 +168,8 @@ naming the file, format and setting).
 
 - **Header only / no rows**: reported as "no transactions found" for that file; not an error,
   and other files in the same run are still read.
+- **Empty file (zero bytes, no header)**: its format cannot be recognised, so it is a data
+  error naming the file (FR-018).
 - **The same file given twice**: its accounts appear in two files, so it is a data error.
 - **Blank lines** (including trailing): ignored.
 - **Missing required column** of the recognised or named format: data error naming the format
