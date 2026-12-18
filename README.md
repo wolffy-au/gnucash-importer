@@ -16,16 +16,14 @@ if the computer does not have it.
 winget install astral-sh.uv        # Windows; see the uv docs for macOS and Linux
 ```
 
-Then install a tagged release, either from GitHub (the repository is private, so the
-computer needs GitHub access: an SSH key on your account, or `gh auth login`):
+Then install a tagged release, from GitHub:
 
 ```powershell
-uv tool install "git+ssh://git@github.com/wolffy-au/gnucash-importer@v0.1.0"
+uv tool install "git+https://github.com/wolffy-au/gnucash-importer@v0.1.0"
 ```
 
 or from the wheel attached to the
-[GitHub release](https://github.com/wolffy-au/gnucash-importer/releases), with no GitHub
-access needed on that computer:
+[GitHub release](https://github.com/wolffy-au/gnucash-importer/releases):
 
 ```powershell
 uv tool install .\gnucash_importer-0.1.0-py3-none-any.whl
