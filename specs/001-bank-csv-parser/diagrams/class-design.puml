@@ -1,0 +1,163 @@
+@startuml class-design
+title Design classes for feature 001 (plan; see data-model.md)
+skinparam classAttributeIconSize 0
+package parsers.formats {
+  class ExportFormat <<frozen>> {
+    name : str
+    date_column : str
+    narrative_column : str
+    date_format : str
+    amount : AmountRule
+    row_order : RowOrder
+    account_column : str | None
+    balance_column : str | None
+    category_column : str | None
+    bank_id_column : str | None
+    required_columns() : frozenset[str]
+    matches(header) : bool
+  }
+  interface AmountRule
+  class DebitCreditAmount <<frozen>> {
+    debit_column : str
+    credit_column : str
+  }
+  class SignedAmount <<frozen>> {
+    column : str
+    money_out : str
+  }
+  enum RowOrder {
+    NEWEST_FIRST
+    OLDEST_FIRST
+  }
+  class FormatRegistry <<frozen>> {
+    source : Path
+    formats : tuple[ExportFormat, ...]
+    load(path | None) : FormatRegistry
+    recognise(header) : ExportFormat
+    get(name) : ExportFormat
+  }
+}
+package parsers.csv_export {
+  class ExportRow <<frozen>> {
+    file : Path
+    line : int
+    account_value : str | None
+    date : date
+    amount : Decimal
+    narrative : str
+    balance : Decimal | None
+    category : str | None
+    bank_id : str | None
+  }
+  class ParsedExport <<frozen>> {
+    file : Path
+    rows : tuple[ExportRow, ...]
+    problems : tuple[Problem, ...]
+  }
+}
+package book {
+  class BookAccounts <<frozen>> {
+    by_guid : Mapping[str, BookAccount]
+    csv_account_map : Mapping[str, str]
+    by_full_name(name) : BookAccount | None
+  }
+}
+package mapping {
+  enum MappingOutcome {
+    RESOLVED
+    SKIPPED
+    AMBIGUOUS
+    PLACEHOLDER
+  }
+  enum MappingSource {
+    CSV_MAP
+    CODE
+    NAMED
+  }
+  class AccountMapping <<frozen>> {
+    last4 : str | None
+    outcome : MappingOutcome
+    account : BookAccount | None
+    source : MappingSource | None
+    candidates : tuple[BookAccount, ...]
+  }
+}
+package models {
+  class BookAccount <<frozen>> {
+    guid : str
+    full_name : str
+    account_type : str
+    code : str | None
+    placeholder : bool
+  }
+  class ImportedTransaction <<frozen>> {
+    account : BookAccount
+    last4 : str | None
+    date : date
+    amount : Decimal
+    narrative : str
+    bank_category : str | None
+    bank_id : str | None
+    balance_after : Decimal | None
+    format_name : str
+    source_file : Path
+    source_line : int
+  }
+}
+package summary {
+  class AccountSummary <<frozen>> {
+    account : BookAccount
+    last4 : str | None
+    count : int
+    earliest : date
+    latest : date
+    opening_balance : Decimal | None
+    closing_balance : Decimal | None
+  }
+  class SkippedAccount <<frozen>> {
+    last4 : str | None
+    row_count : int
+  }
+  class RunResult <<frozen>> {
+    format_name : str
+    records : tuple[ImportedTransaction, ...]
+    summaries : tuple[AccountSummary, ...]
+    skipped : tuple[SkippedAccount, ...]
+  }
+}
+package errors {
+  class Problem <<frozen>> {
+    file : Path | None
+    line : int | None
+    field : str | None
+    message : str
+  }
+  class ImporterError
+  class UsageError
+  class DataError {
+    problems : tuple[Problem, ...]
+  }
+  class FormatsFileError
+  class BookError
+}
+AmountRule <|.. DebitCreditAmount
+AmountRule <|.. SignedAmount
+ExportFormat *-- AmountRule
+ExportFormat --> RowOrder
+FormatRegistry *-- "1..*" ExportFormat
+ParsedExport *-- "0..*" ExportRow
+ParsedExport o-- "0..*" Problem
+BookAccounts o-- "0..*" BookAccount
+AccountMapping --> "0..1" BookAccount
+AccountMapping --> MappingOutcome
+AccountMapping --> MappingSource
+ImportedTransaction --> BookAccount
+RunResult *-- "0..*" ImportedTransaction
+RunResult *-- "0..*" AccountSummary
+RunResult *-- "0..*" SkippedAccount
+ImporterError <|-- UsageError
+ImporterError <|-- DataError
+DataError <|-- FormatsFileError
+DataError <|-- BookError
+DataError o-- "1..*" Problem
+@enduml

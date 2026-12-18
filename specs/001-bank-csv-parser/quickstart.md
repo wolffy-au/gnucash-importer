@@ -1,0 +1,82 @@
+# Quickstart: validating the bank CSV export parser
+
+Runnable checks that prove feature 001 works end to end. Behaviour details live in
+[contracts/cli.md](contracts/cli.md) and [contracts/formats-file.md](contracts/formats-file.md);
+entities in [data-model.md](data-model.md).
+
+## Prerequisites
+
+```bash
+poetry install --all-groups
+```
+
+Synthetic fixtures (committed, no real data) under `tests/fixtures/parser/`:
+`all-accounts.csv`, `single-account.csv`, `defects/*.csv`, `book.gnucash` (gzip XML with lots,
+a CSV account map entry, codes with separators, a suffix-only code, and a placeholder), and
+`formats/test-formats.toml` (adds a format with no account or balance column).
+
+## 1. Automated suite
+
+```bash
+poetry run pytest tests/ -q
+```
+
+Expected: all tests pass; coverage of `parsers/`, `mapping`, `summary`, `book` is 100% of
+lines and branches (critical path, TECHNICAL.md).
+
+## 2. Happy path (US1)
+
+```bash
+poetry run gnucash-importer read tests/fixtures/parser/all-accounts.csv \
+  --book tests/fixtures/parser/book.gnucash
+echo "exit $?"
+```
+
+Expected: `Format: debit-credit-balance (1 file)`, one summary line per mapped account with
+`…NNNN`, counts, dates, opening and closing balances; a warning for the fixture's unmapped
+account (FR-023); `exit 0`. `sha256sum` of the book and export are unchanged (SC-006).
+
+## 3. Several files (US3, FR-002)
+
+```bash
+poetry run gnucash-importer read tests/fixtures/parser/single-account.csv \
+  tests/fixtures/parser/single-account-2.csv --book tests/fixtures/parser/book.gnucash
+```
+
+Expected: both accounts in one summary; `exit 0`. Passing `all-accounts.csv` twice gives a data
+error naming the repeated account and both files; `exit 3`.
+
+## 4. Defects (US2)
+
+```bash
+for f in tests/fixtures/parser/defects/*.csv; do
+  poetry run gnucash-importer read "$f" --book tests/fixtures/parser/book.gnucash; echo "exit $?"
+done
+```
+
+Expected: each prints `file:line: field: message` lines on stderr and `exit 3`; no output line
+contains a full account number (SC-003).
+
+## 5. Formats (US4)
+
+```bash
+# second format, defined only in a test formats file, needs a named account
+poetry run gnucash-importer read tests/fixtures/parser/no-account-no-balance.csv \
+  --book tests/fixtures/parser/book.gnucash \
+  --formats tests/fixtures/parser/formats/test-formats.toml --account "Assets:Bank:Everyday"
+# unknown header
+poetry run gnucash-importer read tests/fixtures/parser/unknown-header.csv \
+  --book tests/fixtures/parser/book.gnucash
+```
+
+Expected: the first succeeds with `n/a` balances (`exit 0`); without `--account` it is a data
+error (`exit 3`). The second is a data error listing supported formats (`exit 3`).
+
+## 6. Optional: your real data (local only)
+
+```bash
+poetry run gnucash-importer read data/Sample-Data_export_19122026.csv --book data/Sample-Home.gnucash
+```
+
+Expected: 8 accounts summarised, closing balances equal to each account's newest Balance
+value, `exit 0`. `data/` is git-ignored; never copy its contents into tests.

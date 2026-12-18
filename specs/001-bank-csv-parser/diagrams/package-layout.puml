@@ -1,0 +1,43 @@
+@startuml package-layout
+title Source and test layout for feature 001 (plan) - dashed arrows: test module covers source module
+left to right direction
+folder "tests/" {
+  file "test_cli.py" as t_cli
+  file "test_models.py" as t_models
+  file "test_errors.py" as t_errors
+  file "test_book.py" as t_book
+  file "test_mapping.py" as t_mapping
+  file "test_summary.py" as t_summary
+  file "test_formats.py" as t_formats
+  file "test_csv_export.py" as t_csv
+  folder "fixtures/parser/" as t_fix
+}
+folder "src/gnucash_importer/" {
+  file "cli.py" as p_cli
+  file "models.py" as p_models
+  file "errors.py" as p_errors
+  file "book.py" as p_book
+  file "mapping.py" as p_mapping
+  file "summary.py" as p_summary
+  file "formats.toml\n(package data)" as p_toml
+  folder "parsers/" {
+    file "~__init~__.py" as p_init
+    file "formats.py" as p_formats
+    file "csv_export.py" as p_csv
+  }
+}
+t_cli ..> p_cli
+t_models ..> p_models
+t_errors ..> p_errors
+t_book ..> p_book
+t_mapping ..> p_mapping
+t_summary ..> p_summary
+t_formats ..> p_formats
+t_formats ..> p_toml
+t_csv ..> p_csv
+note bottom of t_fix
+  Synthetic only: CSVs, defects/,
+  book.gnucash (gzip, with lots),
+  formats/test-formats.toml
+end note
+@enduml
