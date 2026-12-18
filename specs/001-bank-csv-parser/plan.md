@@ -25,8 +25,9 @@ safe XML parsing. `gnewcash` stays a dependency but is not used by this feature.
 **Storage**: Files only: CSV exports (read), GnuCash XML book, plain or gzip (read), TOML
 formats file (read). Nothing is written.
 
-**Testing**: pytest + pytest-cov; synthetic fixtures under `tests/fixtures/parser/`; 100% line
-and branch coverage of the parser, mapping, summary and book modules (critical paths).
+**Testing**: pytest + pytest-cov; synthetic fixtures: `tests/fixtures/parser-*.csv` and a
+synthetic book generated at test time by `tests/fixtures/parser_book.py` (`.gnucash` files are
+git-ignored everywhere); 100% line and branch coverage of the parser, mapping, summary and book modules (critical paths).
 
 **Target Platform**: Linux devcontainer and Windows/macOS desktops with Python 3.12.
 
@@ -123,7 +124,10 @@ src/gnucash_importer/
 tests/
 ├── test_cli.py  test_models.py  test_errors.py  test_book.py
 ├── test_mapping.py  test_summary.py  test_formats.py  test_csv_export.py
-└── fixtures/parser/  # synthetic CSVs, defects/, book.gnucash, formats/test-formats.toml
+└── fixtures/
+    ├── parser-*.csv               # synthetic exports and defect cases (top level: .gitignore allows only tests/fixtures/*.csv)
+    ├── parser-test-formats.toml   # adds a format with no account or balance column
+    └── parser_book.py             # writes a synthetic gzip book (lots, CSV map, codes, placeholder)
 ```
 
 **Structure Decision**: Single project, flat package as in `specs/TECHNICAL.md`, adding
