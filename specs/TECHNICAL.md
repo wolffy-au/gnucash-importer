@@ -131,8 +131,10 @@ Every feature spec clarifies its requirements with PlantUML UML diagrams (use th
   clearer, and record the decision for every type in a "UML Diagram Coverage" table in
   `spec.md` (used / no / deferred to plan, with a reason).
 - `spec.md` describes behaviour, so its class and object diagrams are conceptual (business
-  terms, worked examples). Code structure (component, package, design-level class) goes in
-  `plan.md`, under the same rules.
+  terms, worked examples). Code structure goes in the plan documents, under the same rules:
+  component and package diagrams in `plan.md`, the design-level class diagram in
+  `data-model.md` (next to the types it shows). The plan's coverage table says where each
+  diagram is embedded.
 - One diagram per file in `specs/NNN-name/diagrams/<type>-<subject>.puml`, with a `title`
   that cites the requirement IDs it clarifies. Commit the rendered `.svg` beside it and embed
   the SVG next to the requirement, with a caption linking the source.
