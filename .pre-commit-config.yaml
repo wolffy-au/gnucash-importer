@@ -4,12 +4,13 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # Rendered PlantUML SVGs are generated: leave their bytes as plantuml writes them.
+      # Rendered PlantUML SVGs are generated, and CSV test fixtures test exact bytes (trailing
+      # blank lines, trailing spaces): leave both as written.
       - id: trailing-whitespace
         args: [--markdown-linebreak-ext=md]
-        exclude: ^specs/.+/diagrams/.+\.svg$
+        exclude: ^(specs/.+/diagrams/.+\.svg|tests/fixtures/.+\.csv)$
       - id: end-of-file-fixer
-        exclude: ^specs/.+/diagrams/.+\.svg$
+        exclude: ^(specs/.+/diagrams/.+\.svg|tests/fixtures/.+\.csv)$
       - id: check-yaml
       - id: check-toml
       - id: check-merge-conflict
