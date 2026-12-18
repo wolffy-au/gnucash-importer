@@ -1,0 +1,43 @@
+@startuml component-modules
+title Feature 001 modules and dependencies (plan) - arrows point to what is used
+skinparam componentStyle rectangle
+package "gnucash_importer" {
+  [cli] as cli
+  [summary] as summary
+  [mapping] as mapping
+  [book] as book
+  package "parsers" {
+    [formats] as formats
+    [csv_export] as csvx
+  }
+  [models] as models
+  [errors] as errors
+  artifact "formats.toml\n(shipped default)" as deftoml
+}
+file "Export CSV(s)" as csvfile
+file "GnuCash book\n(XML / gzip)" as bookfile
+file "User formats file\n(--formats)" as userfmt
+cli --> formats : load + recognise
+cli --> csvx : read rows
+cli --> book : load accounts
+cli --> mapping : resolve accounts
+cli --> summary : build result
+formats ..> deftoml : default
+formats ..> userfmt : optional
+csvx ..> csvfile : reads
+book ..> bookfile : reads (defusedxml,\nstops at first transaction)
+csvx --> formats : ExportFormat
+mapping --> models
+summary --> models
+csvx --> models
+book --> models
+formats --> errors
+csvx --> errors
+book --> errors
+mapping --> errors
+summary --> errors
+note bottom of book
+  Only module that touches the book.
+  No gnewcash in this feature (research R1).
+end note
+@enduml

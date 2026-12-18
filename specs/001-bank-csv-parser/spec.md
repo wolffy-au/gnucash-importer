@@ -356,7 +356,8 @@ naming the file, format and setting).
 ## UML Diagram Coverage
 
 All 14 UML diagram types were considered. Diagrams here clarify *requirements*; structural
-diagrams of the code belong in `plan.md`.
+diagrams of the code belong in the plan documents: component and package diagrams in
+[plan.md](plan.md), the design class diagram in [data-model.md](data-model.md).
 
 | UML diagram | Kind | Used | Why |
 |---|---|---|---|
@@ -367,10 +368,10 @@ diagrams of the code belong in `plan.md`.
 | Sequence | Behaviour | [Yes](diagrams/sequence-read-only-run.puml) | Read-only interaction with formats file, export and book (FR-014, FR-022) |
 | Communication | Behaviour | No | Same interaction as the sequence diagram; adds nothing |
 | Interaction overview | Behaviour | No | Only one interaction in this feature |
-| Class | Structure | [Yes](diagrams/class-domain.puml) | Conceptual entities, formats and record contents (FR-011, FR-017, FR-022) |
+| Class | Structure | [Yes](diagrams/class-domain.puml) | Conceptual entities, formats and record contents (FR-011, FR-017, FR-022); design classes in [data-model.md](data-model.md) |
 | Object | Structure | [Yes](diagrams/object-account-mapping.puml) | Worked mapping examples: CSV account map, then codes (FR-006) |
-| Component | Structure | Deferred to plan | Module split is a design decision |
-| Package | Structure | Deferred to plan | Code layout is a design decision |
+| Component | Structure | [In plan](diagrams/component-modules.puml) | Module split is a design decision ([plan.md](plan.md)) |
+| Package | Structure | [In plan](diagrams/package-layout.puml) | Code layout is a design decision ([plan.md](plan.md)) |
 | Composite structure | Structure | No | No internal part structure worth specifying |
 | Deployment | Structure | No | Single local CLI on one machine |
 | Profile | Structure | No | No custom UML stereotypes |
