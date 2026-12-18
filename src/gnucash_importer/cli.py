@@ -31,6 +31,7 @@ RIGHT_ALIGNED = frozenset({"Rows", "Opening", "Closing"})
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Build the argument parser: `--version` and the `read` subcommand."""
     parser = argparse.ArgumentParser(
         prog="gnucash-importer", description="Import bank CSV exports into a GnuCash book."
     )
@@ -60,6 +61,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    """Run the command line and return the exit code (0, 2 or 3; see contracts/cli.md)."""
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.version:

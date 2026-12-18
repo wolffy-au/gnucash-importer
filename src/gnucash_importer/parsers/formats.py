@@ -42,6 +42,7 @@ class DebitCreditAmount:
 
     @property
     def columns(self) -> tuple[str, ...]:
+        """The amount columns, debit first."""
         return (self.debit_column, self.credit_column)
 
 
@@ -54,6 +55,7 @@ class SignedAmount:
 
     @property
     def columns(self) -> tuple[str, ...]:
+        """The one amount column."""
         return (self.column,)
 
 
@@ -171,6 +173,7 @@ class _FormatsFile:
         self.problems: list[Problem] = []
 
     def parse(self, data: bytes) -> tuple[ExportFormat, ...]:
+        """Return the file's formats, or raise FormatsFileError listing every problem."""
         try:
             text = data.decode("utf-8-sig")
         except UnicodeDecodeError:
