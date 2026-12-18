@@ -45,6 +45,7 @@ class RunResult:
     records: tuple[ImportedTransaction, ...]
     summaries: tuple[AccountSummary, ...]
     skipped: tuple[SkippedAccount, ...]
+    empty_files: tuple[Path, ...] = ()  # files read that held no rows (header only)
 
 
 def account_label(last4: str | None) -> str:
@@ -57,12 +58,14 @@ def summarise(
     mappings: Mapping[str | None, AccountMapping],
     fmt: ExportFormat,
     *,
+    files: Iterable[Path] = (),
     earlier: Iterable[Problem] = (),
 ) -> RunResult:
     """Build records and summaries from parsed rows and the mapping of each account value.
 
     Problems are collected in the validation order of data-model.md and raised together as
-    one DataError, after any `earlier` problems (from reading the files). The balance check is
+    one DataError, after any `earlier` problems (from reading the files). `files` are the
+    files read; those with no rows are listed in `empty_files`. The balance check is
     skipped when there are earlier problems: rows with problems are missing from the chain, so
     it would only report breaks that are not there.
     """
@@ -92,6 +95,7 @@ def summarise(
         summaries.append(_summary(_oldest_first(account_rows, fmt), mapping.last4, account))
     records.sort(key=lambda record: (str(record.source_file), record.source_line))
     summaries.sort(key=lambda summary: summary.account.full_name)
+    files_with_rows = {row.file for row in rows}
     skipped = tuple(
         SkippedAccount(last4=mappings[value].last4, row_count=len(account_rows))
         for value, account_rows in by_value.items()
@@ -102,6 +106,7 @@ def summarise(
         records=tuple(records),
         summaries=tuple(summaries),
         skipped=skipped,
+        empty_files=tuple(file for file in files if file not in files_with_rows),
     )
 
 

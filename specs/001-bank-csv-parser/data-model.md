@@ -109,7 +109,8 @@ The neutral record every later feature consumes (FR-011).
   without a balance column.
 - `SkippedAccount`: `last4`, `row_count` (FR-023).
 - `RunResult`: `format_name`, `records: tuple[ImportedTransaction, ...]`,
-  `summaries: tuple[AccountSummary, ...]`, `skipped: tuple[SkippedAccount, ...]`.
+  `summaries: tuple[AccountSummary, ...]`, `skipped: tuple[SkippedAccount, ...]`,
+  `empty_files: tuple[Path, ...]` (files with a header and no rows: a notice, not a problem).
 
 ## Problems and errors (`errors.py`)
 
