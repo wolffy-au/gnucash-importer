@@ -12,25 +12,24 @@ if (Parses, every definition valid, names unique?) then (no)
 endif
 partition "For every export file given (one or more, FR-002)" {
   :Open export (UTF-8, BOM tolerated);
-  if (Valid UTF-8?) then (no)
-    :Data error: file; <<#pink>>
-    stop
-  endif
-  if (User named a format?) then (yes)
+  if (Valid UTF-8 with a header?) then (no)
+    :Collect file error: not UTF-8 / empty;
+  elseif (User named a format?) then (yes)
     :Use named format;
+    if (All of the format's required columns present?) then (no)
+      :Collect file error: format + missing columns;
+    endif
   else (no)
     :Match header against supported formats;
-    if (Exactly one format matches?) then (yes)
-    else (none or several)
-      :Data error: list supported / matching formats; <<#pink>>
-      stop
+    if (Exactly one format matches?) then (no: none or several)
+      :Collect file error: list supported / matching formats;
     endif
   endif
-  if (All of the format's required columns present?) then (no)
-    :Data error: format + missing columns; <<#pink>>
-    stop
-  endif
 }
+if (Any file errors?) then (yes)
+  :Data error: every file error; <<#pink>>
+  stop
+endif
 if (All files in the same format?) then (no)
   :Data error: each file and its format; <<#pink>>
   stop
@@ -72,8 +71,8 @@ else (no)
     :Collect error: an account must be named / is invalid;
   endif
 endif
-if (Format has a balance column?) then (yes)
-  :Per mapped account: check balance chain, oldest to newest;
+if (Format has a balance column and no row errors?) then (yes)
+  :Per mapped account in one file: check balance chain, oldest to newest;
   if (Any break?) then (yes)
     :Collect balance error (last 4 digits, lines);
   endif

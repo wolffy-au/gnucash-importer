@@ -125,12 +125,14 @@ The neutral record every later feature consumes (FR-011).
 
 0. Every path given exists and opens (`UsageError`, exit 2; nothing is read).
 1. Formats file (stop on error, nothing else is read).
-2. Per file: decode, format recognition/naming, required columns (stop on error; the file
-   cannot be read without a format).
+2. Per file: decode, format recognition/naming, required columns. Problems from every file
+   are collected, then the run stops (a file cannot be read without a format).
 3. Same format across files (stop on error).
 4. Every row of every file: parse; collect row problems. Then: an account value seen in more
    than one file is a problem (FR-002).
 5. Mapping per account value; collect ambiguous, placeholder and stale-map problems; record
    skipped accounts.
-6. Balance chain per resolved account (when the format has a balance column).
+6. Balance chain per resolved account (when the format has a balance column). Skipped when
+   step 4 found row problems (rows missing from the chain would only show false breaks) and
+   for an account already reported in more than one file.
 7. Any collected problem → `DataError` with all of them; otherwise `RunResult`.

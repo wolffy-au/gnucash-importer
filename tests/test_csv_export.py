@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from gnucash_importer.errors import DataError
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
 from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
 
@@ -118,3 +119,90 @@ def test_a_row_is_numbered_by_the_line_it_starts_on(tmp_path: Path, fmt: ExportF
 
 def test_read_header_trims_cells(tmp_path: Path) -> None:
     assert read_header(_write(tmp_path, " Date , Narrative \n")) == ("Date", "Narrative")
+
+
+# --- User story 2: row problems ---------------------------------------------------------
+
+
+def _problems(path: Path, fmt: ExportFormat) -> list[str]:
+    return [problem.render() for problem in read_export(path, fmt).problems]
+
+
+def test_bad_dates_are_all_reported(fixtures_dir: Path, fmt: ExportFormat) -> None:
+    path = fixtures_dir / "parser-defect-bad-date.csv"
+    parsed = read_export(path, fmt)
+    assert [(p.line, p.field) for p in parsed.problems] == [(2, "Date"), (3, "Date")]
+    assert parsed.problems[0].message == (
+        '"31/02/2026" is not a valid date for format debit-credit-balance (%d/%m/%Y)'
+    )
+    assert parsed.problems[0].file == path
+    assert [row.line for row in parsed.rows] == [4]
+
+
+def test_non_numeric_amount_and_balance_are_reported(fixtures_dir: Path, fmt: ExportFormat) -> None:
+    parsed = read_export(fixtures_dir / "parser-defect-bad-amount.csv", fmt)
+    assert [(p.line, p.field, p.message) for p in parsed.problems] == [
+        (2, "Debit Amount", '"$4.50" is not a number'),
+        (3, "Balance", '"1O0.00" is not a number'),
+    ]
+    assert parsed.rows == ()
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["1e5", "NaN", "Infinity", "+5", "1 2", "(5.00)", "1,2,3", "1.2.3", "-", ".", "١٢"],
+)
+def test_only_plain_decimal_numbers_are_amounts(
+    tmp_path: Path, fmt: ExportFormat, text: str
+) -> None:
+    path = _write(tmp_path, HEADER + f'000111222333,05/11/2026,A,"{text}",,1.00,,\n')
+    (problem,) = read_export(path, fmt).problems
+    assert problem.field == "Debit Amount"
+
+
+def test_a_row_with_two_bad_fields_reports_both(tmp_path: Path, fmt: ExportFormat) -> None:
+    path = _write(tmp_path, HEADER + "000111222333,99/99/2026,A,x,,y,,\n")
+    fields = [p.field for p in read_export(path, fmt).problems]
+    assert fields == ["Date", "Debit Amount", "Balance"]
+
+
+def test_both_amounts_set_is_a_problem(fixtures_dir: Path, fmt: ExportFormat) -> None:
+    assert _problems(fixtures_dir / "parser-defect-both-amounts.csv", fmt) == [
+        f"{fixtures_dir / 'parser-defect-both-amounts.csv'}:2: Debit Amount/Credit Amount: "
+        "both are set; exactly one must be"
+    ]
+
+
+def test_neither_amount_set_is_a_problem(fixtures_dir: Path, fmt: ExportFormat) -> None:
+    (problem,) = read_export(fixtures_dir / "parser-defect-no-amount.csv", fmt).problems
+    assert (problem.line, problem.field) == (2, "Debit Amount/Credit Amount")
+    assert problem.message == "neither is set; exactly one must be"
+
+
+def test_a_file_that_is_not_utf8_is_one_problem(fixtures_dir: Path, fmt: ExportFormat) -> None:
+    path = fixtures_dir / "parser-defect-not-utf8.csv"
+    parsed = read_export(path, fmt)
+    (problem,) = parsed.problems
+    assert problem.file == path and problem.line is None
+    assert "not valid UTF-8" in problem.message
+    assert parsed.rows == ()
+    with pytest.raises(DataError) as caught:
+        read_header(path)
+    assert caught.value.problems == parsed.problems
+
+
+def test_a_zero_byte_file_has_no_header(fixtures_dir: Path, fmt: ExportFormat) -> None:
+    path = fixtures_dir / "parser-defect-empty.csv"
+    assert read_header(path) == ()
+    (problem,) = read_export(path, fmt).problems
+    assert problem.file == path
+    assert problem.message == "the file is empty; format not recognised"
+
+
+def test_missing_required_columns_are_one_problem(tmp_path: Path, fmt: ExportFormat) -> None:
+    path = _write(tmp_path, "Date,Narrative\n05/11/2026,A\n")
+    parsed = read_export(path, fmt)
+    (problem,) = parsed.problems
+    assert problem.message.startswith("missing columns for format debit-credit-balance: ")
+    assert "Bank Account" in problem.message
+    assert parsed.rows == ()
