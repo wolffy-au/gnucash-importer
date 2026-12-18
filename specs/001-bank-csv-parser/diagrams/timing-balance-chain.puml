@@ -1,0 +1,24 @@
+@startuml timing-balance-chain
+title Balance chain for one account, oldest to newest - formats with a balance column (FR-008, FR-012) - synthetic values
+scale 10 as 150 pixels
+concise "Balance after row" as B
+concise "Row amount" as A
+@0
+B is "1000.00"
+A is "(none)"
+@10
+B is "950.00"
+A is "-50.00"
+@20
+B is "1450.00"
+A is "+500.00"
+@30
+B is "1430.00"
+A is "-20.00"
+B@10 <-> @20 : 950.00 + 500.00 = 1450.00
+legend bottom left
+  Opening balance = oldest row's balance - its amount = 1000.00
+  Closing balance = newest row's balance = 1430.00
+  Any row where previous balance + amount differs from its balance is a break: the run stops.
+endlegend
+@enduml

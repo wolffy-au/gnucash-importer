@@ -1,0 +1,34 @@
+@startuml use-cases
+title Bank CSV export parser - use cases (US1-US4)
+left to right direction
+actor "User" as user
+database "GnuCash book\n(CSV account map,\naccount codes)" as book
+rectangle "gnucash-importer (read only)" {
+  usecase "Read export(s)\n(one or more files,\nsame format, FR-002)" as UCread
+  usecase "All-accounts export\n(US1, P1)" as UC1
+  usecase "Single-account export\n(US3, P2)" as UC3
+  usecase "Recognise or name\nthe format\n(US4, FR-018)" as UCfmt
+  usecase "Load and validate\nformats file\n(FR-022)" as UCfile
+  usecase "Map account to\nGnuCash account\n(FR-006)" as UCmap
+  usecase "Name the GnuCash account\n(format without\naccount column, FR-021)" as UCname
+  usecase "Check running balance\n(format with balance, FR-008)" as UCbal
+  usecase "Show per-account summary\nand skipped-account warnings\n(FR-012, FR-023)" as UCsum
+  usecase "Report data errors\nand stop (US2, P1)" as UC2
+}
+user --> UCread
+UC1 -up-|> UCread
+UC3 -up-|> UCread
+UCread ..> UCfmt : <<include>>
+UCfmt ..> UCfile : <<include>>
+UCread ..> UCmap : <<include>>
+UCread ..> UCsum : <<include>>
+UCname .> UCmap : <<extend>>\n[no account column]
+UCbal .> UCread : <<extend>>\n[balance column]
+UC2 ..> UCread : <<extend>>\n[any data error]
+UCmap --> book : reads
+note right of UC2
+  Data-error exit code.
+  Accounts named by
+  last 4 digits only (FR-013).
+end note
+@enduml

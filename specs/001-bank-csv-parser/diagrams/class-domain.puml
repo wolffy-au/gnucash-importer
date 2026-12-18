@@ -1,0 +1,90 @@
+@startuml class-domain
+title Conceptual model - what the parser reads and produces (Key Entities, FR-002, FR-011, FR-012, FR-017, FR-022, FR-023)
+hide methods
+skinparam classAttributeIconSize 0
+class "Formats file" as FormatsFile {
+  location : shipped default or user's own
+  user-editable
+}
+class "Export format" as Format {
+  name : e.g. debit-credit-balance
+  required columns
+  date format
+  amount and sign convention
+  row order
+  has account column : yes/no
+  has balance column : yes/no
+}
+class "Import run" as Run {
+  book
+  named format [0..1]
+  named GnuCash account [0..1]
+}
+class "Bank export" as Export {
+  file
+}
+class "Export row" as Row {
+  line number
+  account value [0..1]
+  date
+  narrative
+  amount fields
+  balance [0..1]
+  bank category [0..1]
+  serial [0..1]
+}
+class "GnuCash account" as Account {
+  full name
+  code
+  placeholder : yes/no
+}
+class "CSV account map entry" as MapEntry {
+  key : account value
+}
+class "Account mapping" as Mapping {
+  last 4 digits [0..1]
+  source : CSV map / code / named by user
+}
+class "Imported transaction record" as Record {
+  date
+  signed amount
+  narrative : exactly as in file
+  bank category [0..1]
+  bank id [0..1]
+  balance after [0..1]
+  format name
+  source file + line
+}
+class "Account summary" as Summary {
+  transaction count
+  earliest / latest date
+  opening balance [0..1]
+  closing balance [0..1]
+  skipped accounts : last 4 + row count
+}
+FormatsFile "1" *-- "1..*" Format : defines >
+Run "1" o-- "1..*" Export : reads >
+Export "0..*" --> "1" Format : is in >
+note "All exports in one run share\none format; an account may\nappear in only one export (FR-002)" as RunNote
+RunNote .. Run
+Export "1" *-- "0..*" Row : contains >
+Row "1" --> "0..1" Record : becomes >
+MapEntry "0..*" --> "1" Account : points to >
+Mapping "0..*" --> "1" Account : resolves to >
+Mapping ..> MapEntry : checked first
+Record "0..*" --> "1" Mapping : belongs to >
+Summary "1" --> "1" Mapping : per account >
+Summary "1" o-- "1..*" Record : summarises >
+note right of Record
+  Neutral form: later features
+  (categorise, dedupe, transfers,
+  write, reconcile) use only this,
+  whatever the format.
+end note
+note bottom of Summary
+  With a balance column:
+  opening = oldest balance - oldest amount
+  closing = newest balance
+  Without: both "not available"
+end note
+@enduml

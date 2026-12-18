@@ -1,0 +1,28 @@
+@startuml state-account-resolution
+title Resolving one export account value (FR-006, FR-007, FR-021, FR-023)
+[*] --> FormatCheck
+FormatCheck --> NamedAccount : format has no\naccount column
+FormatCheck --> CsvMapLookup : format has an\naccount column
+NamedAccount --> Matched : user named an\nexisting account
+NamedAccount --> DataError : no account named,\nor it does not exist
+CsvMapLookup --> Matched : CSV account map key\nequals the value
+CsvMapLookup --> CodeLookup : not in the map
+CodeLookup --> Matched : exactly one code with\nequal digits
+CodeLookup --> SuffixCheck : no code with equal digits
+CodeLookup --> Ambiguous : two or more codes\nwith equal digits
+SuffixCheck --> Matched : exactly one code is\na digit-suffix
+SuffixCheck --> Ambiguous : two or more suffixes
+SuffixCheck --> Unmatched : no suffix
+Matched --> Placeholder : account is a placeholder
+Matched --> Resolved : account accepts transactions
+Resolved --> [*]
+Ambiguous --> DataError
+Unmatched --> Skipped
+Skipped : rows produce no records
+Skipped : summary warns: …last 4 + row count
+Skipped --> [*]
+Placeholder --> DataError
+DataError : named by last 4 digits (or the named account)
+DataError : run stops after all errors are listed
+DataError --> [*]
+@enduml
