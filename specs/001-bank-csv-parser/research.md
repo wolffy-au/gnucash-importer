@@ -67,8 +67,9 @@ Technical Context.
 ## R5. Amounts
 
 - **Decision**: Parse with `decimal.Decimal` from the stripped string after removing `,`
-  thousands separators; accept a leading `-`; reject anything else (currency symbols,
-  parentheses, spaces inside the number) as a row error. Empty means "not set".
+  thousands separators; accept a leading `-` (except in debit and credit columns, which hold
+  unsigned amounts); reject anything else (currency symbols, parentheses, spaces inside the
+  number) as a row error. Empty means "not set".
 - **Rationale**: Constitution VII (Decimal, never float). The observed format uses `.` decimals
   and no symbols.
 - **Alternatives considered**: locale-aware parsing (European `1.234,56`). Deferred: a format

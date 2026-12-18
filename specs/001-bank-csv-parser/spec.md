@@ -182,6 +182,9 @@ naming the file, format and setting).
 - **Narrative with commas, quotes or trailing spaces**: kept exactly as in the file;
   normalisation is left to duplicate detection.
 - **Empty Serial / Categories**: allowed; the record simply has no bank id or bank category.
+- **Empty account cell** (in a format with an account column): a row error naming the line and
+  column, not an unmapped account.
+- **A cell too large or malformed for CSV reading**: a data error naming the file and line.
 - **Same account split across non-adjacent rows**: rows are grouped by account before the
   balance check; within an account the format's row order is kept.
 - **Matched GnuCash account is a placeholder** (by CSV account map, code or the user's named
@@ -246,7 +249,8 @@ naming the file, format and setting).
   approximations, accepting an optional leading minus and thousands separators.
 - **FR-005**: The system MUST produce a signed amount per row by the format's sign convention:
   money out negative, money in positive. For debit-credit-balance, Debit Amount is money out and
-  Credit Amount money in; a row with both or neither set is an error.
+  Credit Amount money in; a row with both or neither set, or with a negative value in either,
+  is an error.
 
 #### Account mapping
 
