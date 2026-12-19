@@ -5,16 +5,17 @@
 ## Summary
 
 Implement read-only duplicate detection and balance reconciliation, then add a guarded
-`gnucash-importer import` command. A fork or patched gnewcash implementation will be validated
-against synthetic plain and gzip GnuCash books before the import writer is considered complete.
-Only newly classified rows are written; the other side posts to Imbalance; no existing
-transaction is modified for import. Reconciliation option B marks only tool-imported splits.
+`gnucash-importer import` command. A minimal, round-trip-proven text-splice writer (D-001:
+not gnewcash) inserts new transactions and updates reconciled-state fields directly on
+synthetic plain and gzip GnuCash books. Only newly classified rows are written; the other
+side posts to Imbalance; no existing transaction is modified for import. Reconciliation
+option B marks only tool-imported splits.
 
 ## Technical Context
 
 **Language/Version**: Python 3.12 (`>=3.12,<3.13`)
 
-**Primary Dependencies**: Forked or patched gnewcash, defusedxml, stdlib decimal/datetime/XML/TOML support, pytest
+**Primary Dependencies**: defusedxml, stdlib decimal/datetime/XML/TOML support, pytest
 
 **Storage**: Plain or gzip GnuCash XML books and CSV exports; no database
 
@@ -55,8 +56,8 @@ class diagram stays business-level, while the design-level class diagram lives i
 ![Component diagram of the import and reconcile modules](diagrams/component-modules.svg)
 
 *Component: the CLI coordinates parsing, account mapping, book reads, duplicate detection,
-reconciliation and guarded writes; `book` reads through `defusedxml` and `import_write` is the
-only module that calls the patched/forked gnewcash writer. Source:
+reconciliation and guarded writes; `book` reads through `defusedxml`, and `import_write` is a
+minimal text-splice writer (D-001) with no gnewcash dependency. Source:
 [`diagrams/component-modules.puml`](diagrams/component-modules.puml).*
 
 ![Package diagram of the source and test package boundaries](diagrams/package-modules.svg)
@@ -108,5 +109,5 @@ duplicate detection, reconciliation and guarded XML writes.
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|-------------|----------------------------------------|
-| Fork/patched gnewcash dependency | Existing 1.4.0 cannot load books containing lots; issue 11 requires a proven writer | Waiting for upstream would block MVP, and a minimal writer would require broader XML-preservation risk |
+| Text-splice XML writer instead of a full tree-based writer | A minimal insertion at a known point, proven by round-trip tests, is enough for one balanced transaction and two reconciled-state fields; no fork or library dependency is needed (D-001, superseded from the original fork/patch plan) | A tree-based writer (gnewcash or a hand-rolled one) would need to re-serialize the whole book, risking whitespace/formatting drift across every untouched element, for capability this feature does not use |
 | Narrow reconciled-state update | Issue 15 option B requires reconciled state only for tool-imported splits | Option A would amend the constitution and allow edits to existing hand-entered splits |

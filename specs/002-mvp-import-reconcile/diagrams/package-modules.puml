@@ -26,7 +26,6 @@ package "tests" as Tests {
 }
 
 package "external" as External {
-  class "gnewcash (forked/patched)" as GnewCash
   class defusedxml
   class "stdlib decimal/datetime" as Stdlib
 }
@@ -34,8 +33,12 @@ package "external" as External {
 App ..> External : depends on
 Tests ..> App : exercises
 Tests ..> Fixtures : uses synthetic data
-import_write ..> GnewCash
 book ..> defusedxml
 duplicate ..> Stdlib
 reconcile ..> Stdlib
+
+note bottom of import_write
+  Minimal text-splice writer (D-001):
+  no gnewcash dependency.
+end note
 @enduml

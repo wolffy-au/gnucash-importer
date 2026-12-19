@@ -150,8 +150,10 @@ days. Source:
 
 ## Decisions
 
-- **D-001 — Write path**: Issue #11 is settled in favour of a fork or pinned patched gnewcash
-  implementation. The prototype must prove the result before it is approved.
+- **D-001 — Write path**: Issue #11 is settled in favour of a minimal writer, not gnewcash.
+  The round-trip prototype proved it on synthetic plain and gzip books with lots, a price and
+  a scheduled transaction; gnewcash is removed as a dependency. See `research.md` for the
+  prototype evidence and the open currency-hardcoding risk it leaves for User Story 4.
 - **D-002 — Possible duplicates**: a hand-entered or otherwise differing description is a
   possible duplicate when it matches amount and falls within three calendar days of the bank
   row. Possible duplicates require explicit user acceptance before write or reconciliation.
@@ -285,7 +287,9 @@ results, and import-batch/write evidence. Source:
 
 ## Assumptions
 
-- The selected write implementation is a fork or patched gnewcash package so development does not wait on upstream publication.
+- The selected write implementation is a minimal writer, proven by round-trip tests rather
+  than by GnuCash's own Check & Repair, which this environment cannot run; gnewcash is not a
+  dependency.
 - Possible duplicates use a three-calendar-day date window and require user acceptance before write or reconciliation.
 - A preexisting bank/book mismatch may remain visible during a successful apply only when the run clearly labels it as preexisting and the import itself does not introduce an additional mismatch.
 - The MVP treats transfers as two separate transactions through Imbalance.

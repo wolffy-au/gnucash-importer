@@ -9,7 +9,7 @@
 ## Phase 1: Setup
 
 - [X] T001 Verify the worktree, Python 3.12 Poetry environment and clean baseline in `.worktrees/002-mvp-import-reconcile/`
-- [ ] T002 Extend the dependency manifest for the patched or forked gnewcash package in `pyproject.toml` (blocked: pending the write-path decision — see research.md's open question)
+- [X] T002 Settle the dependency manifest per D-001: gnewcash removed from `pyproject.toml`, not forked/patched
 - [X] T003 [P] Add synthetic GnuCash fixture generation support in `tests/fixtures/parser_book.py`
 - [ ] T004 [P] Add synthetic import/export fixtures in `tests/fixtures/`
 - [X] T005 [P] Document the selected CLI contract in `specs/002-mvp-import-reconcile/contracts/cli.md`
@@ -32,12 +32,12 @@
 
 **Independent Test**: Synthetic round-trip tests prove one balanced transaction adds no unrelated data and GnuCash Check & Repair-style invariants pass.
 
-- [ ] T013 [P] [US1] Test fork/patched gnewcash loading plain books with lots in `tests/test_book.py` (blocked: no fork/patch exists yet — see T002/T018)
-- [ ] T014 [P] [US1] Test fork/patched gnewcash loading gzip books with lots in `tests/test_book.py` (blocked: no fork/patch exists yet — see T002/T018)
+- [X] T013 [P] [US1] Test loading plain books with lots in `tests/test_book.py` (per D-001, reads do not use gnewcash; covered by `test_gzip_and_plain_books_give_the_same_accounts` and `test_an_account_with_lots_keeps_its_own_guid`)
+- [X] T014 [P] [US1] Test loading gzip books with lots in `tests/test_book.py` (as T013)
 - [X] T015 [P] [US1] Test one balanced transaction round trip in `tests/test_import_write.py`
 - [X] T016 [P] [US1] Test that lots, prices and scheduled transactions survive round trips in `tests/test_import_write.py`
 - [X] T017 [US1] Implement a prototype writer for a single balanced transaction in `src/gnucash_importer/import_write.py`
-- [ ] T018 [US1] Record the selected dependency and round-trip decision in `specs/002-mvp-import-reconcile/research.md` (prototype evidence gathered; awaiting the user's gnewcash-vs-minimal-writer decision before recording it)
+- [X] T018 [US1] Record the selected dependency and round-trip decision in `specs/002-mvp-import-reconcile/research.md` (D-001 superseded: minimal writer, gnewcash removed)
 
 **Checkpoint**: User Story 1 is independently validated for plain and gzip synthetic books.
 

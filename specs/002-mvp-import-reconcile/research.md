@@ -1,19 +1,47 @@
 # Research: MVP Import and Reconcile
 
-## Decision: fork or patch gnewcash
+## Decision: minimal writer, not gnewcash
 
-**Decision**: Use a fork or pinned patch of gnewcash 1.4.0 for the prototype and final writer,
-unless prototype round trips prove the fork is unsafe.
+**Decision** (superseded 2026-12-19, prototype evidence): drop gnewcash entirely — it is
+removed from `pyproject.toml` — and keep the minimal writer prototyped for issue #11:
+`import_write.apply_import` inserts one `<gnc:transaction>` block as text, ahead of
+`<gnc:template-transactions>` (or `</gnc:book>` if there is none), and
+`mark_imported_reconciled` updates a matched split's `<split:reconcile-state>` and
+`<split:reconcile-date>` the same way. `book.py` already read the book this way (plain
+`defusedxml`, no gnewcash) before this feature; writing now matches that.
 
-**Rationale**: The dependency's lot-id bug prevents loading some real books, but patching its
-reader and writer can preserve GnuCash semantics without maintaining a separate XML writer.
-The prototype must cover plain/gzip round trips and lots, prices and scheduled transactions.
+**Evidence**: `tests/test_import_write.py` proves, on synthetic plain and gzip books
+containing a lot, a pricedb price and a scheduled transaction with its template, that
+`apply_import` writes one correctly balanced transaction, carries the bank id through as
+`online_id`, and leaves every other byte of the file identical — checked by stripping the
+inserted transaction and the transaction-count bump back out and diffing against the
+original, not just spot-checking a few fragments. No real `gnucash`/`gnucash-cli` binary is
+available in this environment, so the literal SC-009 "GnuCash opens the book and Check &
+Repair reports no problems" is not verified here; only the structural/byte-level proof above
+is.
+
+**Rationale**: The original plan (a fork or pinned patch of gnewcash 1.4.0) assumed gnewcash
+had to be fixed to be usable at all. The actual blocker (pbromwelljr/gnewcash#49, lots) only
+affects gnewcash's *reader*, which this project never uses — `book.py` already reads with
+`defusedxml` directly (see `specs/001-bank-csv-parser/research.md`, R1). The writer side needs
+far less than a whole GnuCash object model: one balanced transaction, inserted at a known
+point, or one split's reconciled-state/date fields updated in place. A working, round-trip-
+proven minimal writer that drops a dependency outright is simpler than maintaining a fork of
+a library whose only other capability (full book read/write) this project does not need.
 
 **Alternatives considered**:
-- Upstream fix: rejected for MVP because release timing is outside the project.
-- Minimal custom XML writer: retained only as a fallback if patched gnewcash changes unrelated
-  book data or cannot preserve round trips.
-- Keeping gnewcash unchanged: rejected because issue 11 identifies a confirmed blocker.
+- Fork or pinned patch of gnewcash: rejected after the prototype — it would add and maintain a
+  forked dependency to solve a reader-side bug this project's reader never hits, for writer
+  capability this project does not use beyond inserting transactions and flipping two fields.
+- Upstream fix: rejected for MVP because release timing is outside the project; moot now that
+  gnewcash is not a dependency at all.
+- Keeping gnewcash unchanged and unused: rejected — no reason to keep a dependency neither the
+  reader nor the writer touches.
+
+**Follow-up risk, not yet closed**: the inserted transaction hardcodes `CURRENCY:AUD` rather
+than reading the book's actual default commodity; a book in another currency would get a
+wrong `<trn:currency>`. This must be fixed before the writer is considered complete, tracked
+as new work for the User Story 4 implementation task (T043), not reopened here.
 
 ## Decision: duplicate matching
 
