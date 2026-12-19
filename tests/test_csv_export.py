@@ -55,7 +55,8 @@ def test_amounts_and_balances_are_exact_decimals(tmp_path: Path, fmt: ExportForm
     row = _one_row(tmp_path, fmt, '000111222333,05/11/2026,A,"1,234.56",,"-12,345.10",,')
     assert row.amount == Decimal("-1234.56")
     assert row.balance == Decimal("-12345.10")
-    assert isinstance(row.amount, Decimal) and isinstance(row.balance, Decimal)
+    assert isinstance(row.amount, Decimal)
+    assert isinstance(row.balance, Decimal)
     assert str(row.balance) == "-12345.10"  # scale kept as written
 
 
@@ -68,8 +69,10 @@ def test_the_narrative_is_kept_exactly(fixtures_dir: Path, fmt: ExportFormat) ->
 
 def test_empty_category_and_bank_id_become_none(fixtures_dir: Path, fmt: ExportFormat) -> None:
     rows = read_export(fixtures_dir / "parser-all-accounts.csv", fmt).rows
-    assert rows[3].category is None and rows[3].bank_id is None
-    assert rows[2].category == "PAYMENT" and rows[2].bank_id == "000123"
+    assert rows[3].category is None
+    assert rows[3].bank_id is None
+    assert rows[2].category == "PAYMENT"
+    assert rows[2].bank_id == "000123"
 
 
 def test_the_account_value_is_read(fixtures_dir: Path, fmt: ExportFormat) -> None:
@@ -277,8 +280,9 @@ def test_a_field_over_the_csv_size_limit_is_a_problem(tmp_path: Path, fmt: Expor
 
 
 def test_a_header_over_the_csv_size_limit_is_a_data_error(tmp_path: Path) -> None:
+    path = _write(tmp_path, "x" * 200_000 + "\n")
     with pytest.raises(DataError, match="not readable as CSV"):
-        read_header(_write(tmp_path, "x" * 200_000 + "\n"))
+        read_header(path)
 
 
 def test_read_export_reports_a_header_over_the_csv_size_limit(
@@ -295,7 +299,8 @@ def test_no_account_or_balance_column_gives_none(fixtures_dir: Path, signed: Exp
     rows = read_export(fixtures_dir / "parser-no-account-no-balance.csv", signed).rows
     assert all(row.account_value is None and row.balance is None for row in rows)
     assert all(row.bank_id is None for row in rows)
-    assert rows[2].category is None and rows[0].category == "DEP"
+    assert rows[2].category is None
+    assert rows[0].category == "DEP"
 
 
 def test_an_empty_signed_amount_is_a_problem(tmp_path: Path, signed: ExportFormat) -> None:

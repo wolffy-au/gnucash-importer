@@ -53,10 +53,12 @@ def test_records_are_slotted(make: object) -> None:
 
 
 def test_book_accounts_compare_by_value() -> None:
-    assert _account() == _account()
+    same_values = _account()
+    assert _account() == same_values
     assert _account() != _account(code=None)
 
 
 def test_transactions_compare_by_value_so_identical_rows_differ_only_by_line() -> None:
-    assert _transaction() == _transaction()
+    same_values = _transaction()
+    assert _transaction() == same_values
     assert _transaction() != _transaction(source_line=3)

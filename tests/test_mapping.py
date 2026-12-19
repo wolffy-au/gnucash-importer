@@ -94,7 +94,8 @@ def test_a_resolved_mapping_has_no_candidates(accounts: BookAccounts) -> None:
 def test_an_unmapped_value_is_skipped(accounts: BookAccounts) -> None:
     mapping = resolve_account(pb.UNMAPPED_NUMBER, accounts)
     assert mapping.outcome is MappingOutcome.SKIPPED
-    assert mapping.account is None and mapping.source is None
+    assert mapping.account is None
+    assert mapping.source is None
     assert mapping.last4 == "0888"
 
 
@@ -120,7 +121,8 @@ def test_two_exact_code_matches_are_ambiguous() -> None:
 def test_a_placeholder_reached_by_code_is_reported(accounts: BookAccounts) -> None:
     mapping = resolve_account(pb.PLACEHOLDER_NUMBER, accounts)
     assert mapping.outcome is MappingOutcome.PLACEHOLDER
-    assert mapping.account is not None and mapping.account.full_name == "Assets:Bank"
+    assert mapping.account is not None
+    assert mapping.account.full_name == "Assets:Bank"
     assert mapping.source is MappingSource.CODE
 
 
@@ -167,7 +169,8 @@ def test_a_named_account_resolves_by_full_name(accounts: BookAccounts) -> None:
     assert mapping.outcome is MappingOutcome.RESOLVED
     assert mapping.source is MappingSource.NAMED
     assert mapping.last4 is None
-    assert mapping.account is not None and mapping.account.guid == pb.EVERYDAY_GUID
+    assert mapping.account is not None
+    assert mapping.account.guid == pb.EVERYDAY_GUID
 
 
 @pytest.mark.parametrize(

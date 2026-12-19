@@ -82,7 +82,8 @@ def test_the_book_file_is_unchanged(book_path: Path) -> None:
 def test_by_full_name_and_codes(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
     everyday = accounts.by_full_name("Assets:Bank:Everyday")
-    assert everyday is not None and everyday.guid == pb.EVERYDAY_GUID
+    assert everyday is not None
+    assert everyday.guid == pb.EVERYDAY_GUID
     assert accounts.by_full_name("Assets:Nope") is None
     coded = {account.guid for account in accounts.codes()}
     assert coded == {

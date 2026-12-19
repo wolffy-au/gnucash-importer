@@ -94,7 +94,8 @@ credit_column = "In"
     assert registry.source == str(path)
     (fmt,) = registry.formats
     assert fmt.row_order is RowOrder.OLDEST_FIRST
-    assert fmt.account_column is None and fmt.balance_column is None
+    assert fmt.account_column is None
+    assert fmt.balance_column is None
     assert sorted(fmt.required_columns) == ["In", "Out", "What", "When"]
 
 
@@ -267,7 +268,8 @@ def test_the_test_formats_file_defines_two_formats() -> None:
     signed = registry.get("signed-no-account")
     assert signed is not None
     assert signed.amount == SignedAmount(column="Amount", money_out=MoneyOut.NEGATIVE)
-    assert signed.account_column is None and signed.balance_column is None
+    assert signed.account_column is None
+    assert signed.balance_column is None
     assert sorted(signed.required_columns) == ["Amount", "Description", "Posted", "Type"]
     assert registry.get("nope") is None
 
