@@ -143,8 +143,9 @@ def _check_paths(paths: Sequence[tuple[str, Path]]) -> None:
     """Raise UsageError for the first path that does not exist or cannot be opened (FR-015)."""
     for kind, path in paths:
         try:
+            # Only checking that the path opens; nothing is read here.
             with path.open("rb"):
-                pass
+                continue
         except OSError as error:
             raise UsageError(f"cannot open {kind} {path}: {error.strerror}") from error
 
