@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from fixtures import parser_book as pb
-from gnucash_importer.book import load_book_accounts
+from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.cli import main
 from gnucash_importer.mapping import resolve_account
 from gnucash_importer.parsers.csv_export import read_export
@@ -620,3 +620,80 @@ def test_import_preview_reports_reconciliation_unavailable_without_a_balance_col
         == 0
     )
     assert "Assets:Bank:Everyday: reconciliation unavailable" in capsys.readouterr().out
+
+
+# --- User story 5: reconcile command --------------------------------------------------------
+
+
+def _imported_row_export(tmp_path: Path, name: str) -> Path:
+    """One Home Loan row with a bank id, so a prior `import --apply` gives its split an
+    `online_id` that a later `reconcile` run can match by bank transaction id (D-004)."""
+    export = tmp_path / name
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,SER1\n",
+        encoding="utf-8",
+    )
+    return export
+
+
+def test_reconcile_preview_marks_nothing_and_previews_agreement(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _imported_row_export(tmp_path, "import.csv")
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    capsys.readouterr()
+    before = book_path.read_bytes()
+    assert main(["reconcile", str(export), "--book", str(book_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Liabilities:Home Loan: AGREE, 1 split(s) to mark reconciled" in out
+    assert book_path.read_bytes() == before  # preview only, nothing written
+
+
+def test_reconcile_apply_marks_only_the_tool_imported_split(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _imported_row_export(tmp_path, "import.csv")
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    capsys.readouterr()
+    assert main(["reconcile", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "Marked 1 split(s) reconciled; backup at" in out
+    home_loan = next(
+        account
+        for account in load_book_accounts(book_path).by_guid.values()
+        if account.full_name == "Liabilities:Home Loan"
+    )
+    (marked_split,) = [
+        split
+        for transaction in load_existing_transactions(book_path)
+        for split in transaction.splits
+        if split.account_guid == home_loan.guid and split.online_id == "SER1"
+    ]
+    assert marked_split.reconciled_state == "y"
+    assert marked_split.reconciled_date == date(2026, 11, 10)
+    # the pre-existing, unrelated "Opening balance" split on Everyday is untouched (option B)
+    everyday = next(
+        account
+        for account in load_book_accounts(book_path).by_guid.values()
+        if account.full_name == "Assets:Bank:Everyday"
+    )
+    (opening_split,) = [
+        split
+        for transaction in load_existing_transactions(book_path)
+        for split in transaction.splits
+        if split.account_guid == everyday.guid
+    ]
+    assert opening_split.reconciled_state == "n"
+
+
+def test_reconcile_never_marks_a_possible_duplicate(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    before = book_path.read_bytes()
+    main(["reconcile", str(export), "--book", str(book_path), "--apply"])
+    capsys.readouterr()
+    # Everyday's only existing split has no online_id, so nothing here is a bank-id match;
+    # the possible duplicate and the amount/date/description duplicate are never candidates.
+    assert book_path.read_bytes() == before

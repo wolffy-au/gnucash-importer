@@ -19,7 +19,7 @@ from gnucash_importer.errors import (
     Problem,
     UsageError,
 )
-from gnucash_importer.import_write import apply_batch
+from gnucash_importer.import_write import apply_batch, mark_imported_reconciled
 from gnucash_importer.mapping import (
     ACCOUNT_OPTION,
     AccountMapping,
@@ -29,6 +29,7 @@ from gnucash_importer.mapping import (
 from gnucash_importer.models import (
     DuplicateClassification,
     DuplicateResult,
+    ExistingSplit,
     ExistingTransaction,
     ImportedTransaction,
     ReconciliationResult,
@@ -36,7 +37,11 @@ from gnucash_importer.models import (
 )
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
 from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
-from gnucash_importer.reconcile import reconcile_account
+from gnucash_importer.reconcile import (
+    reconcile_account,
+    reconciled_balance,
+    tool_imported_matches,
+)
 from gnucash_importer.summary import AccountSummary, RunResult, account_label, summarise
 
 log = logging.getLogger(__name__)
@@ -143,6 +148,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return error.exit_code
     if args.command == "import":
         return _run_import(parser, args, result)
+    if args.command == "reconcile":
+        return _run_reconcile(parser, args, result)
     print_result(result, len(args.exports), sys.stdout)
     return EXIT_OK
 
@@ -194,6 +201,77 @@ def _run_import(
         )
         return EXIT_RECONCILIATION
     print(f"Wrote {len(batch.transactions)} transaction(s); backup at {batch.backup_path}")
+    return EXIT_OK
+
+
+def _run_reconcile(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, result: RunResult
+) -> int:
+    """Preview, then (with --apply) mark only tool-imported matched splits reconciled.
+
+    Option B (D-004, FR-007): never amends an existing hand-entered split. Apply proceeds
+    per account only when that account's reconciled balance would agree exactly with the
+    bank closing balance once the matched splits are marked (FR-024).
+    """
+    try:
+        existing = load_existing_transactions(args.book)
+        duplicates = detect_duplicates(result.records, existing)
+        _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
+    except UsageError as error:
+        print(f"{parser.prog}: error: {error}", file=sys.stderr)
+        return error.exit_code
+    candidates = tool_imported_matches(duplicates)
+    print_result(result, len(args.exports), sys.stdout)
+    print(file=sys.stdout)
+    any_mismatch = False
+    to_mark: dict[AccountSummary, tuple[ExistingSplit, ...]] = {}
+    for summary in result.summaries:
+        account_candidates = tuple(
+            split for split in candidates if split.account_guid == summary.account.guid
+        )
+        if summary.closing_balance is None:
+            print(f"{summary.account.full_name}: reconciliation unavailable", file=sys.stdout)
+            continue
+        balance = reconciled_balance(existing, summary.account, account_candidates)
+        if balance == summary.closing_balance:
+            print(
+                f"{summary.account.full_name}: AGREE, {len(account_candidates)} split(s) to "
+                "mark reconciled",
+                file=sys.stdout,
+            )
+            if account_candidates:
+                to_mark[summary] = account_candidates
+        else:
+            any_mismatch = True
+            print(
+                f"{summary.account.full_name}: MISMATCH, reconciled balance "
+                f"{_money(balance)} vs bank closing {_money(summary.closing_balance)}",
+                file=sys.stdout,
+            )
+    if any_mismatch:
+        print(
+            f"{parser.prog}: error: reconciled balance disagrees with the bank closing "
+            "balance (FR-024)",
+            file=sys.stderr,
+        )
+        return EXIT_RECONCILIATION
+    if not args.apply:
+        return EXIT_OK
+    if not to_mark:
+        print("No splits to mark reconciled.")
+        return EXIT_OK
+    marked = 0
+    backup = None
+    try:
+        for summary, splits in to_mark.items():
+            backup, _data = mark_imported_reconciled(
+                args.book, tuple(split.guid for split in splits), summary.latest
+            )
+            marked += len(splits)
+    except UsageError as error:
+        print(f"{parser.prog}: error: {error}", file=sys.stderr)
+        return error.exit_code
+    print(f"Marked {marked} split(s) reconciled; backup at {backup}")
     return EXIT_OK
 
 

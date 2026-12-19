@@ -103,12 +103,12 @@
 
 **Independent Test**: Reconcile preview/apply changes only reconciled state and reconciled date on tool-imported splits.
 
-- [ ] T044 [P] [US5] Test no reconciled marking for mismatched accounts in `tests/test_reconcile.py`
-- [ ] T045 [P] [US5] Test possible duplicates are never marked reconciled in `tests/test_reconcile.py`
-- [ ] T046 [P] [US5] Test `data-model.md` `ExistingSplit.reconciled_state` and `ExistingSplit.reconciled_date` updates on matched imported splits in `tests/test_reconcile.py`
-- [ ] T047 [P] [US5] Test existing hand-entered splits remain unchanged under option B in `tests/test_reconcile.py`
-- [ ] T048 [US5] Implement reconciliation state/date updates for tool-imported splits in `src/gnucash_importer/import_write.py`
-- [ ] T049 [US5] Implement the `reconcile` command and dry-run preview in `src/gnucash_importer/cli.py`
+- [X] T044 [P] [US5] Test no reconciled marking for mismatched accounts in `tests/test_reconcile.py`
+- [X] T045 [P] [US5] Test possible duplicates are never marked reconciled in `tests/test_reconcile.py`
+- [X] T046 [P] [US5] Test `data-model.md` `ExistingSplit.reconciled_state` and `ExistingSplit.reconciled_date` updates on matched imported splits in `tests/test_reconcile.py`
+- [X] T047 [P] [US5] Test existing hand-entered splits remain unchanged under option B in `tests/test_reconcile.py`
+- [X] T048 [US5] Implement reconciliation state/date updates for tool-imported splits in `src/gnucash_importer/import_write.py` (already proven in US1/T017 via `mark_imported_reconciled`; this phase adds candidate selection — `reconcile.tool_imported_matches`, `reconcile.reconciled_balance` — and the end-to-end CLI test in `tests/test_cli.py`)
+- [X] T049 [US5] Implement the `reconcile` command and dry-run preview in `src/gnucash_importer/cli.py`
 
 **Checkpoint**: User Story 5 marks only the allowed splits after exact reconciliation.
 
