@@ -103,21 +103,34 @@ _TRANSACTION = f"""<gnc:transaction version="2.0.0">
   <trn:date-posted>
     <ts:date>2026-11-01 10:59:00 +0000</ts:date>
   </trn:date-posted>
+  <trn:date-entered>
+    <ts:date>2026-11-01 10:59:00 +0000</ts:date>
+  </trn:date-entered>
   <trn:description>Opening balance</trn:description>
   <trn:splits>
     <trn:split>
       <split:id type="guid">000000000000000000000000000000c1</split:id>
+      <split:reconciled-state>n</split:reconciled-state>
       <split:value>10000/100</split:value>
       <split:quantity>10000/100</split:quantity>
       <split:account type="guid">{EVERYDAY_GUID}</split:account>
+    </trn:split>
+    <trn:split>
+      <split:id type="guid">000000000000000000000000000000c2</split:id>
+      <split:reconciled-state>n</split:reconciled-state>
+      <split:value>-10000/100</split:value>
+      <split:quantity>-10000/100</split:quantity>
+      <split:account type="guid">{IMBALANCE_GUID}</split:account>
     </trn:split>
   </trn:splits>
 </gnc:transaction>
 """
 
 # A scheduled transaction referencing a template account/transaction, as real GnuCash books
-# hold them. The reader must ignore it (it precedes the stop tag, but is not itself an
-# <gnc:account>), and the round trip must leave it byte-for-byte unchanged.
+# hold them: after `_TEMPLATES`, since GnuCash resolves `sx:templ-acct` against the template
+# account immediately, not deferred, so the template must already be loaded. It is past the
+# reader's stop tag (`<gnc:template-transactions>`), so `_read_transactions` never sees it;
+# the round trip must still leave it byte-for-byte unchanged.
 _SCHEDXACTIONS = f"""<gnc:schedxaction version="2.0.0">
   <sx:id type="guid">{SCHEDXACTION_GUID}</sx:id>
   <sx:name>Rent</sx:name>
@@ -144,7 +157,8 @@ _SCHEDXACTIONS = f"""<gnc:schedxaction version="2.0.0">
 """
 
 # A template account and template transaction after the transactions, as GnuCash writes
-# scheduled-transaction templates. The reader must stop before it.
+# scheduled-transaction templates. The reader must stop before it; GnuCash itself requires
+# this section before the schedxaction that references it (see `_SCHEDXACTIONS`).
 _TEMPLATES = f"""<gnc:template-transactions>
 <gnc:account version="2.0.0">
   <act:name>Template Root</act:name>
@@ -168,6 +182,12 @@ _TEMPLATES = f"""<gnc:template-transactions>
     <cmdty:space>CURRENCY</cmdty:space>
     <cmdty:id>AUD</cmdty:id>
   </trn:currency>
+  <trn:date-posted>
+    <ts:date>2026-11-01 00:00:00 +0000</ts:date>
+  </trn:date-posted>
+  <trn:date-entered>
+    <ts:date>2026-11-01 00:00:00 +0000</ts:date>
+  </trn:date-entered>
   <trn:description>Rent</trn:description>
   <trn:slots>
     <slot>
@@ -178,7 +198,7 @@ _TEMPLATES = f"""<gnc:template-transactions>
   <trn:splits>
     <trn:split>
       <split:id type="guid">{TEMPLATE_SPLIT_GUID}</split:id>
-      <split:reconcile-state>n</split:reconcile-state>
+      <split:reconciled-state>n</split:reconciled-state>
       <split:value>0/100</split:value>
       <split:quantity>0/100</split:quantity>
       <split:account type="guid">{TEMPLATE_ACCOUNT_GUID}</split:account>
@@ -325,8 +345,8 @@ def book_xml() -> str:
         + _PRICEDB
         + "".join(accounts)
         + _TRANSACTION
-        + _SCHEDXACTIONS
         + _TEMPLATES
+        + _SCHEDXACTIONS
         + _FOOTER
     )
 
