@@ -19,8 +19,12 @@ from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
+from gnucash_importer.duplicate import BANK_ID_MATCH_REASON
 from gnucash_importer.models import (
     BookAccount,
+    DuplicateClassification,
+    DuplicateResult,
+    ExistingSplit,
     ExistingTransaction,
     ImportedTransaction,
     ReconciliationResult,
@@ -97,3 +101,38 @@ def reconcile_account(
         introduced_difference=introduced_difference,
         status=status,
     )
+
+
+def tool_imported_matches(duplicates: Sequence[DuplicateResult]) -> tuple[ExistingSplit, ...]:
+    """Splits eligible for reconciled marking under option B (D-004, FR-007): never amend an
+    existing hand-entered split's reconciled state or date.
+
+    A bank transaction id match on `online_id` is the only case a split is reliably known to
+    be one this tool (or GnuCash's own bank import) wrote, rather than a hand-entered split
+    that merely happens to share its amount, date and description with an incoming row.
+    """
+    return tuple(
+        result.matched_splits[0]
+        for result in duplicates
+        if result.classification is DuplicateClassification.DUPLICATE
+        and result.matched_splits
+        and result.reason == BANK_ID_MATCH_REASON
+    )
+
+
+def reconciled_balance(
+    existing: Sequence[ExistingTransaction],
+    account: BookAccount,
+    about_to_mark: Sequence[ExistingSplit],
+) -> Decimal:
+    """The account's already-reconciled balance, plus splits about to be marked (FR-024)."""
+    already = sum(
+        (
+            split.amount
+            for transaction in existing
+            for split in transaction.splits
+            if split.account_guid == account.guid and split.reconciled_state == "y"
+        ),
+        Decimal("0"),
+    )
+    return already + sum((split.amount for split in about_to_mark), Decimal("0"))

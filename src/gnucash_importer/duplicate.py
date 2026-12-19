@@ -13,6 +13,7 @@ from gnucash_importer.models import (
 )
 
 POSSIBLE_DUPLICATE_DAYS = 3
+BANK_ID_MATCH_REASON = "matched account split by bank transaction id"
 
 
 def normalise_description(value: str) -> str:
@@ -47,7 +48,7 @@ def detect_duplicates(
                     DuplicateClassification.DUPLICATE,
                     row,
                     (matched,),
-                    "matched account split by bank transaction id",
+                    BANK_ID_MATCH_REASON,
                 )
             )
             continue
