@@ -18,7 +18,7 @@ and writes into a GnuCash book. Local, single-user: no API, no database, no web 
   planned write path, but 1.4.0 cannot load books with lots (pbromwelljr/gnewcash#49), so it
   must be re-evaluated before that feature.
 - Tests: `pytest` + `pytest-cov` (80% gate in CI). Lint/types: `ruff`, `mypy` (strict).
-- Security: `pip-audit` (CI), Snyk (local), Dependabot (SonarQube is not configured yet).
+- Security: `pip-audit` (CI), Snyk (local), Dependabot, SonarQube/SonarCloud (CI).
 - Process: Spec Kit (`.specify/`, `speckit-*` skills), Claude Code agents/skills, commitizen.
 
 ## Project Structure
