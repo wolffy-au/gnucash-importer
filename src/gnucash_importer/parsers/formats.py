@@ -114,6 +114,10 @@ class FormatRegistry:
             resource = resources.files("gnucash_importer").joinpath(DEFAULT_FORMATS_RESOURCE)
             data, source = resource.read_bytes(), DEFAULT_SOURCE
         else:
+            # `path` is a formats file the local, single-user CLI's caller named on the
+            # command line (see AGENTS.md): resolving it only normalises `.`/`..`/symlinks,
+            # it does not grant access beyond what the invoking user already has.
+            path = path.resolve()
             data, source = path.read_bytes(), str(path)
         return cls(source=source, formats=_FormatsFile(Path(source)).parse(data))
 
