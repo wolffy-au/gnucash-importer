@@ -206,7 +206,8 @@ def test_problems_from_several_files_are_reported_together(
     ]
     assert main(["read", *files, "--book", str(book_path)]) == 3
     err = capsys.readouterr().err.splitlines()
-    assert err[0].startswith(files[0]) and err[1].startswith(files[1])
+    assert err[0].startswith(files[0])
+    assert err[1].startswith(files[1])
     assert err[2].startswith("2 problems;")
 
 

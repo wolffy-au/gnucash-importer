@@ -185,7 +185,8 @@ def test_every_account_unmapped_gives_no_records_and_succeeds(
     )
     rows = read_export(path, fmt).rows
     result = summarise(rows, _mappings(rows, accounts), fmt)
-    assert result.records == () and result.summaries == ()
+    assert result.records == ()
+    assert result.summaries == ()
     assert result.skipped == (SkippedAccount(last4="0888", row_count=1),)
 
 
@@ -225,8 +226,9 @@ def test_an_account_in_two_files_is_a_problem(
     first = fixtures_dir / "parser-all-accounts.csv"
     second = fixtures_dir / "parser-unmapped.csv"
     rows = read_export(first, fmt).rows + read_export(second, fmt).rows
+    mappings = _mappings(rows, accounts)
     with pytest.raises(DataError) as caught:
-        summarise(rows, _mappings(rows, accounts), fmt)
+        summarise(rows, mappings, fmt)
     (problem,) = caught.value.problems
     assert problem.field == "account …2333"
     assert problem.message == f"appears in more than one file: {first}, {second}"
@@ -237,8 +239,9 @@ def test_earlier_problems_come_first_and_skip_the_balance_check(
 ) -> None:
     rows = read_export(fixtures_dir / "parser-defect-balance-break.csv", fmt).rows
     earlier = Problem("bad row", file=Path("x.csv"), line=9)
+    mappings = _mappings(rows, accounts)
     with pytest.raises(DataError) as caught:
-        summarise(rows, _mappings(rows, accounts), fmt, earlier=[earlier])
+        summarise(rows, mappings, fmt, earlier=[earlier])
     assert caught.value.problems == (earlier,)
 
 
@@ -249,8 +252,9 @@ def test_problems_follow_the_validation_order(
         read_export(fixtures_dir / "parser-defect-balance-break.csv", fmt).rows
         + read_export(fixtures_dir / "parser-defect-ambiguous.csv", fmt).rows
     )
+    mappings = _mappings(rows, accounts)
     with pytest.raises(DataError) as caught:
-        summarise(rows, _mappings(rows, accounts), fmt)
+        summarise(rows, mappings, fmt)
     assert [p.field for p in caught.value.problems] == ["account …7777", "account …2333"]
 
 
