@@ -130,9 +130,13 @@ def body_wrap_problems(message: str) -> list[str]:
 
 
 def commits_in_range(rev_range: str) -> list[tuple[str, str]]:
-    """Return (short sha, full message) for each non-merge commit in the range."""
+    """Return (short sha, full message) for each non-merge commit in the range.
+
+    `--end-of-options` comes before `rev_range` so git can never parse it as an option
+    (argument injection), even if it happens to start with ``-``.
+    """
     out = subprocess.run(
-        ["git", "log", "--no-merges", "--format=%h%x1f%B%x1e", rev_range],
+        ["git", "log", "--no-merges", "--format=%h%x1f%B%x1e", "--end-of-options", rev_range],
         check=True,
         capture_output=True,
         text=True,
@@ -140,6 +144,32 @@ def commits_in_range(rev_range: str) -> list[tuple[str, str]]:
     ).stdout
     pairs = (entry.strip("\n").partition("\x1f") for entry in out.split("\x1e") if entry.strip())
     return [(sha.strip(), body.strip()) for sha, _, body in pairs]
+
+
+def _print_problems(label: str, message: str, problems: list[str]) -> None:
+    """Print `label`'s first line, then each problem indented, to stderr."""
+    print(f"{label} {message.splitlines()[0] if message else ''}", file=sys.stderr)
+    for problem in problems:
+        print(f"  - {problem}", file=sys.stderr)
+
+
+def _check_one(label: str, message: str, scopes: frozenset[str], *, strict_wrap: bool) -> bool:
+    """Check one commit message; return whether it breaks the standard.
+
+    `strict_wrap` folds body-wrap problems into the failure (``--message-file``, checked at
+    commit time); otherwise they are only a warning (``--range``, since fixing them means a
+    rebase and force-push).
+    """
+    problems = check_message(message, scopes)
+    wrap = body_wrap_problems(message)
+    if strict_wrap:
+        problems += wrap
+    elif wrap:
+        _print_problems(f"warning: {label}", message, wrap)
+    if not problems:
+        return False
+    _print_problems(label, message, problems)
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -166,21 +196,10 @@ def main(argv: list[str] | None = None) -> int:
     else:
         items = commits_in_range(args.rev_range)
 
-    failed = 0
-    for label, message in items:
-        problems = check_message(message, scopes)
-        wrap = body_wrap_problems(message)
-        if args.message_file:
-            problems += wrap
-        elif wrap:
-            print(f"warning: {label} {message.splitlines()[0]}", file=sys.stderr)
-            for problem in wrap:
-                print(f"  - {problem}", file=sys.stderr)
-        if problems:
-            failed += 1
-            print(f"{label} {message.splitlines()[0] if message else ''}", file=sys.stderr)
-            for problem in problems:
-                print(f"  - {problem}", file=sys.stderr)
+    failed = sum(
+        _check_one(label, message, scopes, strict_wrap=bool(args.message_file))
+        for label, message in items
+    )
     if failed:
         print(
             f"{failed} commit message(s) break the standard (.claude/skills/commit-message/references/standard.md).",
