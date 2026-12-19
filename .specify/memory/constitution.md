@@ -55,9 +55,24 @@ batch that produced it.
 
 Amounts are `Decimal`, never `float`. Double-entry balance is preserved for every
 transaction written. After import, balances are reconciled against the bank's statement
-figures, and a mismatch blocks the write. Duplicates are detected by amount, date and
-description (or the bank's transaction id), compared against the book as well as the batch,
-without dropping legitimate repeat purchases.
+figures, and by default a mismatch blocks the write with a non-zero exit code and no
+change to the book. Duplicates are detected by amount, date and description (or the bank's
+transaction id), compared against the book as well as the batch, without dropping
+legitimate repeat purchases.
+
+A mismatch the proposed import would introduce MAY instead be resolved with an explicit,
+per-run opt-in flag (e.g. `--allow-imbalance-adjustment`) rather than blocking. When that
+flag is given, the tool posts one adjusting transaction per still-mismatched account: one
+split in that account for exactly the introduced difference, offset by a split in an
+Imbalance account, dated at the export's final date. The adjusting transaction's
+description MUST mark it as needing manual review (e.g. "Import adjustment - needs review:
+reconciliation mismatch of <amount>") and MUST be reported prominently in the CLI output,
+both in preview and after a successful apply, so the real cause can still be found and
+fixed later. Without the flag, behaviour is unchanged: the mismatch blocks `--apply`.
+
+This escape hatch does not relax Principle VI: the adjusting transaction is still an
+explicit, traceable write to the batch that produced it, never a silent one, and it never
+modifies or hides an existing transaction.
 
 ### VIII. Data Longevity and Interoperability (Preserving Financial History)
 
@@ -95,4 +110,4 @@ AI is needed less over time.
 - **Versioning**: semantic versioning of this document.
 - **Compliance**: deviations are justified in the relevant `plan.md` complexity tracking.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-19
+**Version**: 1.1.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-19
