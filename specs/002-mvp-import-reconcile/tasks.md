@@ -11,7 +11,7 @@
 - [X] T001 Verify the worktree, Python 3.12 Poetry environment and clean baseline in `.worktrees/002-mvp-import-reconcile/`
 - [X] T002 Settle the dependency manifest per D-001: gnewcash removed from `pyproject.toml`, not forked/patched
 - [X] T003 [P] Add synthetic GnuCash fixture generation support in `tests/fixtures/parser_book.py`
-- [ ] T004 [P] Add synthetic import/export fixtures in `tests/fixtures/`
+- [X] T004 [P] Add synthetic import/export fixtures in `tests/fixtures/`
 - [X] T005 [P] Document the selected CLI contract in `specs/002-mvp-import-reconcile/contracts/cli.md`
 
 ## Phase 2: Foundational
@@ -20,9 +20,9 @@
 - [X] T007 [P] Extend the streaming book reader for transactions and splits in `src/gnucash_importer/book.py`
 - [X] T008 [P] Add import and reconcile exit codes and domain errors in `src/gnucash_importer/errors.py`
 - [X] T009 [P] Add atomic backup and lock-detection helpers in `src/gnucash_importer/import_write.py`
-- [ ] T010 [P] Add masked account/online-id formatting helpers in `src/gnucash_importer/summary.py`
+- [X] T010 [P] Add masked account/online-id formatting helpers in `src/gnucash_importer/summary.py` (`account_label`) and `src/gnucash_importer/cli.py` (`_mask_tail`)
 - [X] T011 Extend the CLI parser with `import` and `reconcile` subcommands in `src/gnucash_importer/cli.py`
-- [ ] T012 Add shared synthetic book and split test helpers in `tests/conftest.py`
+- [X] T012 Add shared synthetic book and split test helpers in `tests/conftest.py` (`book_path`/`plain_book_path`/`fixtures_dir` fixtures)
 
 **Checkpoint**: Foundation ready; all user stories can proceed independently.
 
