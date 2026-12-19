@@ -181,3 +181,20 @@ post-import reconcile follow only after those gates pass.
   reconciliation-unavailable path through the `reconcile` command, an AGREE account with no
   matched candidates to mark, and the "No splits to mark reconciled." `--apply` message, per
   FR-012, FR-024 (partial)
+
+## Phase 10: Acceptance Verification
+
+- [ ] T063 [P] Perform manual GnuCash validation for issues #11 and #14: open the synthetic
+  plain and gzip books after import, run Check & Repair, and confirm no unrelated data changed
+  or repair problems, per SC-009 and US1/US4 acceptance.
+- [ ] T064 [P] Perform manual GnuCash reconciliation-window validation for issue #15: open a
+  synthetic reconciled book and confirm the Reconcile window shows the expected starting
+  balance after tool-imported splits are marked, per issue #15 acceptance.
+- [ ] T065 Add an automated preexisting-mismatch apply test for issue #13: confirm a mismatch
+  remains labeled preexisting, `--apply` proceeds when it introduces no additional mismatch,
+  and the mismatch does not block the write, per FR-011/D-003.
+- [ ] T066 Preserve exact Decimal precision in `import_write._fraction`, rejecting unsupported
+  precision or emitting an exact GnuCash fraction rather than truncating values beyond six
+  decimal places.
+- [ ] T067 Route `BookError` raised by existing-transaction reads through the CLI's DataError
+  exit-code 3 handling for both `import` and `reconcile`, rather than allowing a traceback.
