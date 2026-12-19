@@ -47,32 +47,42 @@ applicable.
 ### VI. Non-Destructive Changes (Predictable Writes)
 
 The tool never silently changes data. Writes are dry-run by default; applying requires an
-explicit flag; the book is backed up first; existing transactions are never modified;
-a failed run leaves the book untouched. Every written transaction is traceable to the
-batch that produced it.
+explicit flag; the book is backed up first; a failed run leaves the book untouched. Every
+written or modified transaction is traceable to the batch that produced it.
+
+By default, existing transactions and splits are never modified: an incoming row becomes a
+new transaction or is skipped as a duplicate, never altering what the book already holds.
+
+One narrow, explicit, opt-in exception exists, for reconciliation (Principle VII) only: with
+a per-run flag (e.g. `--allow-imbalance-adjustment`), an existing split's amount MAY be
+corrected to the bank's confirmed value, but only when the incoming row and that split are
+reliably identified as the same real-world transaction — matching on date (within the
+duplicate-detection date window) and exact description, with the amount the one field that
+differs. The tool never guesses at which existing transaction a mismatch belongs to; without
+that identification, apply still blocks exactly as it does without the flag. When a
+correction is made, the same transaction also gains exactly one new split, dated at the
+transaction's own date, in an Imbalance account, for whatever keeps the transaction balanced;
+that split's memo MUST mark it as needing manual review. No other field, and no other
+transaction or split, changes.
+
+This sits alongside the one other narrow exception already in place: `reconcile` updates only
+reconciled state and reconciled date on splits it matches (D-004), never an amount.
 
 ### VII. Financial Data Accuracy (The Foundation of Trust)
 
 Amounts are `Decimal`, never `float`. Double-entry balance is preserved for every
-transaction written. After import, balances are reconciled against the bank's statement
-figures, and by default a mismatch blocks the write with a non-zero exit code and no
-change to the book. Duplicates are detected by amount, date and description (or the bank's
+transaction written or corrected. After import, balances are reconciled against the bank's
+statement figures, and by default a mismatch blocks the write with a non-zero exit code and
+no change to the book. Duplicates are detected by amount, date and description (or the bank's
 transaction id), compared against the book as well as the batch, without dropping
 legitimate repeat purchases.
 
-A mismatch the proposed import would introduce MAY instead be resolved with an explicit,
-per-run opt-in flag (e.g. `--allow-imbalance-adjustment`) rather than blocking. When that
-flag is given, the tool posts one adjusting transaction per still-mismatched account: one
-split in that account for exactly the introduced difference, offset by a split in an
-Imbalance account, dated at the export's final date. The adjusting transaction's
-description MUST mark it as needing manual review (e.g. "Import adjustment - needs review:
-reconciliation mismatch of <amount>") and MUST be reported prominently in the CLI output,
-both in preview and after a successful apply, so the real cause can still be found and
-fixed later. Without the flag, behaviour is unchanged: the mismatch blocks `--apply`.
-
-This escape hatch does not relax Principle VI: the adjusting transaction is still an
-explicit, traceable write to the batch that produced it, never a silent one, and it never
-modifies or hides an existing transaction.
+A mismatch the proposed import would introduce MAY instead be resolved by the opt-in split
+correction defined in Principle VI, rather than blocking. Every such correction MUST be
+reported prominently in the CLI output, both in preview and after a successful apply, so the
+real cause stays found, not merely hidden. A mismatch with no reliably identified cause still
+blocks `--apply` exactly as without the flag: the exception never invents a number against an
+unexplained difference.
 
 ### VIII. Data Longevity and Interoperability (Preserving Financial History)
 
@@ -110,4 +120,4 @@ AI is needed less over time.
 - **Versioning**: semantic versioning of this document.
 - **Compliance**: deviations are justified in the relevant `plan.md` complexity tracking.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-19
+**Version**: 1.2.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-19
