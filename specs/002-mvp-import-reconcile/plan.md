@@ -89,7 +89,9 @@ src/gnucash_importer/
 ├── duplicate.py
 ├── reconcile.py
 ├── import_write.py
-└── errors.py
+├── errors.py
+├── summary.py
+└── mapping.py
 
 tests/
 ├── test_duplicate.py

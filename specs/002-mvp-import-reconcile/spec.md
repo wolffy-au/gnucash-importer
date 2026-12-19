@@ -204,7 +204,9 @@ reconciliation. Source:
 
 - **FR-001**: System MUST read existing transactions, transaction descriptions, split accounts, split amounts, reconciled states and split `online_id` values read-only.
 - **FR-002**: Duplicate detection MUST compare incoming rows to splits belonging to the mapped account, not only whole transactions.
-- **FR-003**: When both sides have transaction ids, duplicate detection MUST match on `online_id` before fallback matching.
+- **FR-003**: When both sides have transaction ids, duplicate detection MUST match the incoming
+  row's transaction id (`IncomingRow.bank_id`) against the existing split's `online_id`
+  (`ExistingSplit.online_id`) before fallback matching.
 - **FR-004**: Without both sides having transaction ids, duplicate detection MUST use amount, date and normalised description.
 - **FR-005**: Duplicate matching MUST be count-aware and preserve legitimate repeated purchases.
 - **FR-006**: Rows with amount and date matches but different descriptions within three calendar days MUST be reported as possible duplicates.
