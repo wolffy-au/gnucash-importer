@@ -24,8 +24,8 @@ Alternatively, open a draft security advisory directly at
 
 - A description of the vulnerability and its potential impact.
 - Steps to reproduce, or a proof-of-concept.
-- The affected component (e.g. CSV parsing, the AI categorisation request, GnuCash file
-  writing, a specific dependency) and, if known, the commit/tag.
+- The affected component (e.g. CSV parsing, duplicate detection, GnuCash file writing, a
+  specific dependency) and, if known, the commit/tag.
 - Any suggested mitigation.
 
 ### What to expect
@@ -42,10 +42,12 @@ This tool handles personal financial data. By design:
 
 - Bank exports and `.gnucash` books are **never committed** (see `.gitignore`); tests use
   only synthetic fixtures under `tests/fixtures/`.
-- AI-assisted categorisation sends **only** transaction descriptions and account names to
-  the model, never account numbers, balances or the book itself, and shows exactly what
-  will be sent before the first call.
-- Writes are dry-run by default; the book is backed up before any `--apply`.
+- Writes are dry-run by default; the book is backed up before any `--apply`, and existing
+  transactions and splits are never modified.
+- AI-assisted categorisation is a planned feature, not yet implemented; it will send
+  **only** transaction descriptions and account names to the model, never account numbers,
+  balances or the book itself, and will show exactly what will be sent before the first
+  call (see `AGENTS.md`).
 
 If you find a path where real financial data could be logged, committed or transmitted
 unexpectedly, report it as above.
@@ -53,6 +55,6 @@ unexpectedly, report it as above.
 ## Dependency Vulnerabilities
 
 Dependencies are monitored by Dependabot (`.github/dependabot.yml`), `pip-audit` in CI,
-Snyk locally (`scripts/pre_push_checks.sh` runs `pip-audit`, `snyk test` and
-`snyk code test`; SonarQube is not configured), and the
+SonarQube/SonarCloud in CI (`.github/workflows/ci.yml`), Snyk locally
+(`scripts/pre_push_checks.sh` runs `pip-audit`, `snyk test` and `snyk code test`), and the
 `vulnerability-remediator` agent.
