@@ -144,8 +144,7 @@ def _check_paths(paths: Sequence[tuple[str, Path]]) -> None:
     for kind, path in paths:
         try:
             # Only checking that the path opens; nothing is read here.
-            with path.open("rb"):
-                continue
+            path.open("rb").close()
         except OSError as error:
             raise UsageError(f"cannot open {kind} {path}: {error.strerror}") from error
 
