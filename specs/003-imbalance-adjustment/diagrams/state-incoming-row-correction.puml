@@ -1,0 +1,17 @@
+@startuml state-incoming-row-correction
+title One incoming row's outcome, extended with AmountMismatch (FR-001..FR-006)
+[*] --> Candidate
+Candidate --> Duplicate : bank id match, or\namount+date+description match\n(spec 002 FR-002..FR-005)
+Candidate --> PossibleDuplicate : amount+date match,\ndescription differs\n(spec 002 FR-006)
+Candidate --> AmountMismatch : date+description match an\nunconsumed split with no\nonline_id; amount differs (FR-001, FR-006)
+Candidate --> New : no matching,\npossible or\namount-mismatch split
+AmountMismatch --> Unresolved : --allow-imbalance-adjustment\nnot given (FR-002)
+AmountMismatch --> Correcting : --allow-imbalance-adjustment\ngiven (FR-003)
+Unresolved --> [*] : may contribute to a\nblocking account mismatch
+Correcting --> Corrected : existing split amount rewritten;\none new Imbalance split added (FR-004, FR-005)
+Corrected --> [*] : incoming row itself\nnever separately written (FR-004c)
+Duplicate --> Consumed : count-aware match\nconsumes one existing split
+Consumed --> [*]
+New --> [*]
+PossibleDuplicate --> [*]
+@enduml
