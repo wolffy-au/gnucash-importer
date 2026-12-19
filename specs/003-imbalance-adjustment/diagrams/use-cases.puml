@@ -1,0 +1,33 @@
+@startuml use-cases
+title Opt-in imbalance adjustment - use cases (FR-001, FR-002, FR-007, FR-008)
+left to right direction
+actor "User" as user
+database "GnuCash book\n(transactions, splits,\nImbalance account)" as book
+rectangle "gnucash-importer" {
+  usecase "Preview import\n(default)" as UCpreview
+  usecase "Apply accepted\nnew rows" as UCapply
+  usecase "Reconcile opening\nand closing balances" as UCreconcile
+  usecase "Refuse unsafe apply\n(lock or blocking mismatch)" as UCrefuse
+  usecase "Opt in to adjusted apply\n(--allow-imbalance-adjustment,\nFR-001, FR-002)" as UCoptin
+  usecase "Post adjusting transaction\nper mismatched account\n(FR-003..FR-006)" as UCadjust
+  usecase "Report adjustment in\npreview and success output\n(FR-007, FR-008)" as UCreport
+}
+
+user --> UCpreview
+user --> UCapply
+user --> UCoptin
+UCpreview ..> UCreconcile : <<include>>
+UCapply ..> UCreconcile : <<include>>
+UCapply .> UCrefuse : <<extend>>\n[blocking mismatch,\nflag not given]
+UCapply .> UCoptin : <<extend>>\n[flag given]
+UCoptin ..> UCadjust : <<include>>
+UCoptin ..> UCreport : <<include>>
+UCadjust --> book : writes adjusting\ntransaction
+note right of UCadjust
+  Never written for an account
+  whose reconciliation status
+  is UNAVAILABLE (FR-010), and
+  never replaces an existing
+  transaction (Principle VI).
+end note
+@enduml

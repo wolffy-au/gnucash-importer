@@ -1,0 +1,37 @@
+@startuml sequence-adjusted-apply
+title Apply run with --allow-imbalance-adjustment (FR-001..FR-009)
+actor User
+participant "gnucash-importer CLI" as CLI
+participant "Reconciler" as Reconcile
+participant "Safe writer" as Writer
+database "GnuCash book" as Book
+
+User -> CLI: import EXPORT --book BOOK\n--apply --allow-imbalance-adjustment
+CLI -> Reconcile: opening and closing plus proposed rows
+Reconcile --> CLI: agree / mismatch / unavailable, per account
+alt no account mismatched
+  CLI -> Writer: back up and write accepted new rows
+  Writer --> Book: atomic replacement
+  CLI --> User: success (unchanged from spec 002)
+else one or more accounts mismatched
+  CLI -> Writer: back up and write accepted new rows
+  Writer --> Book: atomic replacement
+  loop each mismatched account, status != UNAVAILABLE
+    CLI -> Writer: write adjusting transaction\n(account split + Imbalance split,\nsame import batch, review-flagged\ndescription) (FR-003..FR-006)
+    Writer --> Book: atomic append
+  end
+  CLI -> Reconcile: reconcile again (FR-009)
+  Reconcile --> CLI: agreement or mismatch
+  alt still mismatched
+    CLI --> User: written transactions remain;\npost-write mismatch; failure
+  else agrees
+    CLI --> User: success; names every adjusted\naccount and amount (FR-007, FR-008)
+  end
+end
+note over Book, Writer
+  Existing transactions are never
+  modified; only new transactions
+  (new rows and adjustments) are
+  added, exactly as spec 002 requires.
+end note
+@enduml
