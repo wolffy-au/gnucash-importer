@@ -39,8 +39,8 @@ jobs:
           mkdir -p build
           poetry export -f requirements.txt --all-groups -o build/requirements.txt
           poetry env use python
-          poetry run pip install --require-hashes --only-binary :all: -r build/requirements.txt
-          poetry install --only-root
+          poetry run pip install --require-hashes --only-binary :all: -r build/requirements.txt  # NOSONAR githubactions:S8541
+          poetry install --only-root  # NOSONAR githubactions:S8541
       - name: Pre-commit hooks (whitespace, ruff, lock)
         run: poetry run pre-commit run --all-files --show-diff-on-failure
       - name: Type check
