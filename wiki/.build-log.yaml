@@ -176,6 +176,6 @@ topics:
           sha256: b9f27b988f832fc200c0d80bc6e951cbd039e48cb8cff992adb61f48fd9b3faf
           lines: 47
         .claude/skills/README.md:
-          sha256: 5b89cdbfcf003e5e8ce6747b3f198730de378c9076f6d62357211dafc7dd75dc
+          sha256: 314c67ab84cda43a65044c2240f4d29d8e8f0928a0489d3a517fe76e462599fc
           lines: 88
       urls: {}

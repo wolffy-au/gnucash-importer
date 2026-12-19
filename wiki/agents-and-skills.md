@@ -120,7 +120,7 @@ index (`index.sqlite`, git-ignored) — all tools run via `poetry run python` un
 |---|---|
 | `wiki-librarian` | Builds or refreshes the wiki: scaffolds `wiki/` when absent, resolves `sources.yaml`, diffs sources against the build log, regenerates NEW/STALE topic pages, then runs a `wiki-editor` pass over them. |
 | `wiki-editor` | Formatting/consistency pass over the generated pages — heading hierarchy, citation-link and frontmatter hygiene, dead internal links — without changing technical meaning. `wiki-librarian` runs it automatically over the pages each run rebuilds. |
-| `wiki-maintenance` (agent) | Audits the generated wiki: stale pages, unmatched/uncovered `sources.yaml` globs, index links, dead citations, oversized pages. Audit-only by default; in the weekly session (`scripts/wiki_audit_weekly.sh`, per the skills catalog — not present under `scripts/` as of this page's generation) it fixes the findings you choose by running `wiki-librarian` on their topics, never by hand-editing pages. |
+| `wiki-maintenance` (agent) | Audits the generated wiki: stale pages, unmatched/uncovered `sources.yaml` globs, index links, dead citations, oversized pages. Audit-only by default; when a session asks it to, it fixes the findings you choose by running `wiki-librarian` on their topics, never by hand-editing pages. |
 
 ### Ephemeral skills (not tracked)
 
