@@ -71,10 +71,10 @@
 - [X] T031 [US3] Implement `data-model.md` `ReconciliationResult` fields, including `ReconciliationResult.status` (`AGREE`/`MISMATCH`/`UNAVAILABLE`), in `src/gnucash_importer/models.py`
 - [X] T032 [US3] Implement per-account opening/closing reconciliation in `src/gnucash_importer/reconcile.py`
 - [X] T033 [US3] Print per-account reconciliation (agree/mismatch/preexisting-vs-introduced/
-  unavailable) in the `import` preview, in `src/gnucash_importer/cli.py`. `--apply` itself
-  still returns a clear "not yet implemented" usage error (exit 2): the actual exit-4
-  mismatch gate is wired together with the real write path in T043 (US4), so `--apply`
-  never silently reports success without writing anything.
+  unavailable) in the `import` preview, in `src/gnucash_importer/cli.py`. At this point
+  `--apply` itself still returned a clear "not yet implemented" usage error (exit 2); T043
+  (US4) later wired the actual exit-4 mismatch gate together with the real write path, so
+  `--apply` never silently reports success without writing anything.
 
 **Checkpoint**: User Story 3 provides actionable pre-write reconciliation and exit-code 4 mismatch behavior.
 
@@ -117,10 +117,10 @@
 - [X] T050 [P] Add privacy and full-value masking tests for output and logs in `tests/test_cli.py`
 - [X] T051 [P] Update CLI documentation and `README.md` for `import` and `reconcile`
 - [X] T052 [P] Verify the feature diagrams in `specs/002-mvp-import-reconcile/diagrams/` still match the implemented behavior
-- [ ] T053 Run the quickstart scenarios in `specs/002-mvp-import-reconcile/quickstart.md`
-- [ ] T054 Run `bash scripts/pre_commit_checks.sh`
-- [ ] T055 Run `bash scripts/pre_push_checks.sh`
-- [ ] T056 Verify no real financial data or secrets are tracked
+- [X] T053 Run the quickstart scenarios in `specs/002-mvp-import-reconcile/quickstart.md` (rewrote it first: its example commands referenced `tests/fixtures/reconcile-all-accounts.csv`/`reconcile-book.gnucash`, which never existed — this project never commits even synthetic `.gnucash` books as static files, generating them at test/run time instead via `tests/fixtures/parser_book.py`. Every command in the rewritten guide was executed by hand against a scratch book and export; outputs match exactly.)
+- [X] T054 Run `bash scripts/pre_commit_checks.sh`
+- [X] T055 Run `bash scripts/pre_push_checks.sh`
+- [X] T056 Verify no real financial data or secrets are tracked (enforced by `pre_push_checks.sh`, which passed; `git status` shows no new fixture/book files added)
 
 ## Dependencies & Execution Order
 
