@@ -1,19 +1,28 @@
 import hashlib
 import logging
 import time
+from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+import gnucash_importer.cli as cli_module
 from fixtures import parser_book as pb
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.cli import main
 from gnucash_importer.mapping import resolve_account
+from gnucash_importer.models import (
+    ExistingTransaction,
+    ImportedTransaction,
+    ReconciliationResult,
+    ReconciliationStatus,
+)
 from gnucash_importer.parsers.csv_export import read_export
 from gnucash_importer.parsers.formats import DEFAULT_FORMATS_RESOURCE, FormatRegistry
-from gnucash_importer.summary import summarise
+from gnucash_importer.summary import AccountSummary, summarise
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 FORMATS_FILE = Path(__file__).parents[1] / "src" / "gnucash_importer" / DEFAULT_FORMATS_RESOURCE
@@ -583,6 +592,87 @@ def test_import_apply_is_blocked_by_an_introduced_mismatch(book_path: Path, tmp_
     assert book_path.read_bytes() == before  # nothing written
 
 
+def test_import_apply_post_write_mismatch_keeps_written_rows(
+    book_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    export = tmp_path / "apply-post-write-mismatch.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,SER57\n",
+        encoding="utf-8",
+    )
+    before_transactions = load_existing_transactions(book_path)
+    real_reconcile_all = cli_module._reconcile_all
+    reconcile_calls = 0
+
+    def disagree_after_write(
+        summaries: Sequence[AccountSummary],
+        existing: Sequence[ExistingTransaction],
+        to_write: Sequence[ImportedTransaction],
+    ) -> list[ReconciliationResult]:
+        nonlocal reconcile_calls
+        reconcile_calls += 1
+        pre_write = real_reconcile_all(summaries, existing, to_write)
+        if reconcile_calls == 1:
+            return pre_write
+        (changed,) = (
+            replace(
+                result,
+                status=ReconciliationStatus.MISMATCH,
+                difference=Decimal("1.00"),
+                introduced_difference=Decimal("1.00"),
+            )
+            for result in pre_write
+        )
+        return [changed]
+
+    monkeypatch.setattr(cli_module, "_reconcile_all", disagree_after_write)
+
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 4
+    err = capsys.readouterr().err
+    assert "post-write reconciliation mismatch" in err
+    assert "written transactions remain" in err
+
+    after_transactions = load_existing_transactions(book_path)
+    assert len(after_transactions) == len(before_transactions) + 1
+    assert any(
+        split.online_id == "SER57"
+        for transaction in after_transactions
+        for split in transaction.splits
+    )
+
+
+@pytest.mark.parametrize("command", ["import", "reconcile"])
+def test_apply_commands_refuse_a_locked_book(
+    command: str,
+    book_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    if command == "import":
+        export = tmp_path / "locked-import.csv"
+        export.write_text(
+            "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+            f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,SERLOCK\n",
+            encoding="utf-8",
+        )
+        lock_message = "close it before --apply"
+    else:
+        export = _imported_row_export(tmp_path, "locked-reconcile-import.csv")
+        assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+        capsys.readouterr()
+        lock_message = "close it before reconcile"
+
+    Path(f"{book_path}.lock").write_bytes(b"")
+    assert main([command, str(export), "--book", str(book_path), "--apply"]) == 2
+    _out, err = capsys.readouterr()
+    assert "GnuCash has the book open or locked" in err
+    assert lock_message in err
+
+
 def test_import_preview_reports_reconciliation_agreement_and_mismatch(
     book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -648,6 +738,44 @@ def test_reconcile_preview_marks_nothing_and_previews_agreement(
     out = capsys.readouterr().out
     assert "Liabilities:Home Loan: AGREE, 1 split(s) to mark reconciled" in out
     assert book_path.read_bytes() == before  # preview only, nothing written
+
+
+def test_reconcile_preview_unavailable_without_a_balance_column(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-no-account-no-balance.csv")
+    assert (
+        main(
+            [
+                "reconcile",
+                export,
+                "--book",
+                str(book_path),
+                "--formats",
+                str(TEST_FORMATS),
+                "--account",
+                "Assets:Bank:Everyday",
+            ]
+        )
+        == 0
+    )
+    assert "Assets:Bank:Everyday: reconciliation unavailable" in capsys.readouterr().out
+
+
+def test_reconcile_agree_with_no_candidates_prints_apply_no_splits(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "reconcile-no-candidates.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.BILLS_NUMBER},12/11/2026,Fee,20.00,,0.00,,\n",
+        encoding="utf-8",
+    )
+
+    assert main(["reconcile", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "Assets:Bank:Bills: AGREE, 0 split(s) to mark reconciled" in out
+    assert "No splits to mark reconciled." in out
 
 
 def test_reconcile_apply_marks_only_the_tool_imported_split(

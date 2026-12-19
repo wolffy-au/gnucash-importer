@@ -156,3 +156,28 @@
 Each user-story phase ends in an independently testable checkpoint. The first MVP milestone is
 the proven write path plus read-only duplicate detection and reconciliation; guarded apply and
 post-import reconcile follow only after those gates pass.
+
+## Phase 9: Convergence
+
+- [X] T057 [P] Test the post-write reconciliation-mismatch branch of `_run_import` in
+  `tests/test_cli.py`: force the post-write check to disagree with the pre-write check and
+  assert exit 4, the "written transactions remain" message, and that the written rows stay
+  in the book, per FR-022 (partial)
+- [X] T058 [P] Test the CLI-level lock-refusal path for both `import --apply` and
+  `reconcile --apply` in `tests/test_cli.py` (a lock file present when each command runs),
+  asserting the right message and exit code per FR-017 (partial)
+- [X] T059 [P] Test `import_write.py`'s untested negative/edge branches in
+  `tests/test_import_write.py`: `find_imbalance_guid`'s missing-Imbalance-account error,
+  `_book_currency`'s no-transaction-yet fallback to `DEFAULT_CURRENCY`, and `apply_import`'s
+  "not a GnuCash XML book" error and its count-data-absent branch, per FR-016, FR-018, D-001
+  (partial)
+- [X] T060 [P] Test `_fraction`'s non-`"N/100"` branches in `tests/test_book.py` (a bare
+  integer `split:value`) and `tests/test_import_write.py` (an amount needing more than two
+  decimal places), per Constitution VII (partial)
+- [X] T061 [P] Test `_parse_transaction`/`_parse_split` returning `None` for a malformed
+  transaction (missing id or short date) and a malformed split (missing id, account or
+  value) in `tests/test_book.py`, per FR-001 (partial)
+- [X] T062 [P] Test `_run_reconcile`'s remaining branches in `tests/test_cli.py`: the
+  reconciliation-unavailable path through the `reconcile` command, an AGREE account with no
+  matched candidates to mark, and the "No splits to mark reconciled." `--apply` message, per
+  FR-012, FR-024 (partial)
