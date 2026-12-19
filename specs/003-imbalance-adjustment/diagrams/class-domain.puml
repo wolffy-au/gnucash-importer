@@ -1,0 +1,43 @@
+@startuml class-domain
+title Conceptual model - opt-in imbalance adjustment entities
+hide methods
+skinparam classAttributeIconSize 0
+
+class "GnuCash account" as Account {
+  guid
+  full name
+  placeholder
+}
+class "Reconciliation result" as ReconciliationResult {
+  opening book / bank
+  closing book / bank
+  preexisting difference
+  introduced difference
+  agree / mismatch / unavailable
+}
+class "Imbalance adjustment" as ImbalanceAdjustment {
+  mismatched account
+  Imbalance account
+  adjustment amount
+  review-flagging description
+  export final date
+}
+class "Import batch" as ImportBatch {
+  source exports
+  accepted new rows
+  adjusting transactions
+  traceability
+}
+
+Account "1" --> "0..*" ReconciliationResult : reconciles >
+ReconciliationResult "1" --> "0..1" ImbalanceAdjustment : when mismatched and\n--allow-imbalance-adjustment >
+ImbalanceAdjustment "1" --> "1" Account : adjusts >
+ImbalanceAdjustment "0..*" --> "1" ImportBatch : traceable to >
+note right of ImbalanceAdjustment
+  Exactly one per still-mismatched
+  account per run (FR-003); never
+  for status UNAVAILABLE (FR-010);
+  never alters an existing
+  transaction (Principle VI).
+end note
+@enduml
