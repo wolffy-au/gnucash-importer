@@ -140,18 +140,22 @@ def main(argv: Sequence[str] | None = None) -> int:
             format_name=args.format_name,
             account=args.account,
         )
-    except UsageError as error:
-        print(f"{parser.prog}: error: {error}", file=sys.stderr)
-        return error.exit_code
-    except DataError as error:
-        print_problems(error, sys.stderr)
-        return error.exit_code
+    except (UsageError, DataError) as error:
+        return _print_run_error(parser, error)
     if args.command == "import":
         return _run_import(parser, args, result)
     if args.command == "reconcile":
         return _run_reconcile(parser, args, result)
     print_result(result, len(args.exports), sys.stdout)
     return EXIT_OK
+
+
+def _print_run_error(parser: argparse.ArgumentParser, error: UsageError | DataError) -> int:
+    if isinstance(error, DataError):
+        print_problems(error, sys.stderr)
+    else:
+        print(f"{parser.prog}: error: {error}", file=sys.stderr)
+    return error.exit_code
 
 
 def _run_import(
@@ -162,9 +166,8 @@ def _run_import(
         existing = load_existing_transactions(args.book)
         duplicates = detect_duplicates(result.records, existing)
         accepted = _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
-    except UsageError as error:
-        print(f"{parser.prog}: error: {error}", file=sys.stderr)
-        return error.exit_code
+    except (UsageError, DataError) as error:
+        return _print_run_error(parser, error)
     to_write = _rows_to_write(duplicates, accepted)
     reconciliations = _reconcile_all(result.summaries, existing, to_write)
     print_result(result, len(args.exports), sys.stdout)
@@ -189,10 +192,12 @@ def _run_import(
     )
     try:
         batch = apply_batch(args.book, tuple(args.exports), new_rows, accepted_rows)
-    except UsageError as error:
-        print(f"{parser.prog}: error: {error}", file=sys.stderr)
-        return error.exit_code
-    post_write = _reconcile_all(result.summaries, load_existing_transactions(args.book), ())
+    except (UsageError, DataError) as error:
+        return _print_run_error(parser, error)
+    try:
+        post_write = _reconcile_all(result.summaries, load_existing_transactions(args.book), ())
+    except DataError as error:
+        return _print_run_error(parser, error)
     if _blocking_mismatch(post_write):
         print(
             f"{parser.prog}: error: post-write reconciliation mismatch; the written "
@@ -217,9 +222,8 @@ def _run_reconcile(
         existing = load_existing_transactions(args.book)
         duplicates = detect_duplicates(result.records, existing)
         _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
-    except UsageError as error:
-        print(f"{parser.prog}: error: {error}", file=sys.stderr)
-        return error.exit_code
+    except (UsageError, DataError) as error:
+        return _print_run_error(parser, error)
     candidates = tool_imported_matches(duplicates)
     print_result(result, len(args.exports), sys.stdout)
     print(file=sys.stdout)
