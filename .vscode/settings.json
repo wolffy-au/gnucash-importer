@@ -1,0 +1,6 @@
+{
+    "sonarlint.connectedMode.project": {
+        "connectionId": "wolffy-au",
+        "projectKey": "wolffy-au_gnucash-importer"
+    }
+}
