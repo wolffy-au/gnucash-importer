@@ -24,12 +24,12 @@ differ.
 | `refactor-analyst` | read-only | Whole-codebase structural assessment vs `ARCHITECTURE.md` / `AGENTS.md`; prioritised recommendations, no code changes. |
 | `spec-alignment` | read-only | Traceability gap report: code vs `specs/**`, constitution. |
 | `release-runner` | branch + tag + release | Run `RELEASE.md` end to end: gates, `cz bump`, tag, GitHub release, merge back. Stops on any red gate. Has no `Agent` tool: it hands back the agents it needs for the calling session to dispatch. |
-| `wiki-maintenance` (**dormant**: needs `wiki/`) | audit-only by default | Audit the generated wiki: stale pages, unmatched or uncovered `sources.yaml` globs, index links, dead citations, oversized pages. When a session asks, fixes chosen findings through `wiki-librarian`, never by hand-editing pages. |
+| `wiki-maintenance` | audit-only by default | Audit the generated wiki: stale pages, unmatched or uncovered `sources.yaml` globs, index links, dead citations, oversized pages. When a session asks, fixes chosen findings through `wiki-librarian`, never by hand-editing pages. |
 
 The write-capable agents push a branch, open a PR against `main`, then watch CI
 (`.github/workflows/ci.yml`) and iterate on the same branch until every check is green —
-CI gates (ruff, mypy, pytest with the 80% coverage gate, pip-audit; Snyk and SonarQube are local-only)
-routinely surface things the local pass misses.
+CI gates (ruff, mypy, pytest with the 80% coverage gate, pip-audit, a SonarQube Scan;
+Snyk is local-only) routinely surface things the local pass misses.
 
 > **Adapted for gnucash-importer.** Agents were ported from sdd-cash-manager. Each ported agent
 > carries an "Applicability" note where its original assumed infrastructure this repo lacks
