@@ -21,10 +21,13 @@ from gnucash_importer.models import BookAccount
 
 GZIP_MAGIC = b"\x1f\x8b"
 
-_GNC = "{http://www.gnucash.org/XML/gnc}"
+# python:S5332 false positive: these are GnuCash's own XML namespace URIs, fixed by the
+# file format, not a network endpoint this code calls. GnuCash itself writes `http:`
+# namespaces, so switching to `https:` would stop this parser matching real GnuCash books.
+_GNC = "{http://www.gnucash.org/XML/gnc}"  # NOSONAR python:S5332
 _NAMESPACES = {
-    "act": "http://www.gnucash.org/XML/act",
-    "slot": "http://www.gnucash.org/XML/slot",
+    "act": "http://www.gnucash.org/XML/act",  # NOSONAR python:S5332
+    "slot": "http://www.gnucash.org/XML/slot",  # NOSONAR python:S5332
 }
 _ROOT_TAG = "gnc-v2"
 _ACCOUNT_TAG = f"{_GNC}account"
