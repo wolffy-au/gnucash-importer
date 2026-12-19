@@ -25,9 +25,11 @@ CLI --> Reconcile : compare balances
 CLI --> ImportWrite : preview / apply
 CLI --> Summary : masked output
 CLI --> Errors : exit codes
+CLI --> Models : DuplicateResult, ReconciliationResult, ...
 
 Duplicate --> Models : DuplicateResult, IncomingRow
 Reconcile --> Models : ReconciliationResult
+Reconcile --> Duplicate : BANK_ID_MATCH_REASON
 ImportWrite --> Models : ImportBatch, WriteDecision
 Duplicate --> Book : ExistingSplit, ExistingTransaction
 Reconcile --> Book : ExistingSplit, ExistingTransaction

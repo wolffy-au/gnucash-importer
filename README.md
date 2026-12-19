@@ -3,8 +3,12 @@
 CLI that reads a bank CSV export, categorises each transaction (rules first, AI fallback with
 approval), skips duplicates, and writes the result into a GnuCash book.
 
-**Status:** reading and checking exports works (`read`). Categorisation, duplicate detection
-and writing to the book are later features.
+**Status:** reading and checking exports works (`read`); so does duplicate-aware importing and
+reconciliation (`import`, `reconcile`). AI categorisation is a later feature.
+
+**Writes are dry-run by default.** `import` and `reconcile` only write to the book with
+`--apply`; without it, they preview what they would do. `--apply` backs up the book first and
+never modifies an existing transaction or split.
 
 ## Installing
 
@@ -80,6 +84,80 @@ the [formats file contract](specs/001-bank-csv-parser/contracts/formats-file.md)
 | `0` | Read and summarised (skipped accounts alone do not fail the run) |
 | `2` | Usage error: bad options, or a path that does not exist or cannot be opened |
 | `3` | Data error: the content of the formats file, an export or the book is wrong |
+
+## Importing
+
+```sh
+gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
+    [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
+    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...]
+```
+
+`import` takes the same export, format and account options as `read`, then checks each row
+against the book for duplicates and reconciles opening/closing balances, before any write.
+
+```sh
+gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
+    --book tests/fixtures/reconcile-book.gnucash --apply
+```
+
+- Without `--apply`, it prints duplicate classifications (new, duplicate, possible duplicate)
+  and the reconciliation preview, and writes nothing. Each possible duplicate is printed with
+  its source file and line.
+- `--accept-possible-duplicate SOURCE_FILE:LINE` accepts exactly one possible duplicate,
+  named by the file and line it was reported at; repeat the flag to accept several. A possible
+  duplicate not named this way is never written. An unrecognised target is a usage error.
+- `--apply` re-checks duplicates and reconciliation, then backs up the book and writes only the
+  new rows plus any accepted possible duplicates, atomically. Existing transactions are never
+  modified. A reconciliation mismatch the import would introduce blocks `--apply`; a mismatch
+  that already existed in the book does not. A GnuCash lock blocks apply with no change to the
+  book.
+- Account numbers and `online_id` values are only ever shown by their last 4 digits.
+
+Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md).
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Preview succeeded, or apply completed with reconciliation agreement |
+| `2` | Usage error, including an unrecognised `--accept-possible-duplicate` target, or a lock error |
+| `3` | Data error: the content of the formats file, an export or the book is wrong |
+| `4` | Reconciliation mismatch, before or after the write; a post-write mismatch leaves the written transactions in the book, and the run is still reported as failed |
+
+## Reconciling
+
+```sh
+gnucash-importer reconcile EXPORT [EXPORT ...] --book BOOK \
+    [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
+    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...]
+```
+
+`reconcile` takes the same options as `import`, so it identifies the same tool-imported splits
+the matching `import` run would have written, and marks them reconciled in the book.
+
+```sh
+gnucash-importer reconcile tests/fixtures/reconcile-all-accounts.csv \
+    --book tests/fixtures/reconcile-book.gnucash --apply
+```
+
+- Without `--apply`, it previews which matched splits would be marked reconciled and writes
+  nothing.
+- `--apply` sets the reconciled state and statement date only on matched splits this tool
+  imported; it never touches an existing hand-entered split, and never touches a split
+  belonging to an unaccepted possible duplicate. `--accept-possible-duplicate` works the same
+  way as on `import`.
+- Apply proceeds, per account, only when that account's reconciled balance would agree exactly
+  with the bank's closing balance once the matched splits are marked; otherwise no split is
+  marked and the mismatch is reported. A GnuCash lock blocks apply with no change to the book.
+
+Full details: the [`reconcile` command contract](specs/002-mvp-import-reconcile/contracts/cli.md).
+
+### Exit codes
+
+Same as `import`: `0` on a successful preview or apply, `2` on a usage or lock error, `3` on
+invalid export, format or book content, `4` when the account's reconciled balance disagrees
+with the bank's closing balance.
 
 ## Development
 
