@@ -7,6 +7,7 @@ import shutil
 import uuid
 from datetime import date
 from decimal import Decimal
+from math import gcd
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -22,13 +23,23 @@ def _guid() -> str:
 
 
 def _fraction(value: Decimal) -> str:
-    denominator = 100
-    scaled = value * denominator
-    numerator = int(scaled)
-    if Decimal(numerator) != scaled:
-        denominator = 1000000
-        numerator = int(value * denominator)
-    return f"{numerator}/{denominator}"
+    if not value.is_finite():
+        raise ValueError("amount must be a finite Decimal")
+    sign, digits, decimal_exponent = value.as_tuple()
+    exponent = int(decimal_exponent)
+    coefficient = 0
+    for digit in digits:
+        coefficient = coefficient * 10 + digit
+    if exponent >= 0:
+        numerator = coefficient * (10**exponent)
+        denominator = 1
+    else:
+        numerator = coefficient
+        denominator = 10 ** (-exponent)
+    if sign:
+        numerator = -numerator
+    divisor = gcd(numerator, denominator)
+    return f"{numerator // divisor}/{denominator // divisor}"
 
 
 def is_gnucash_locked(path: Path) -> bool:

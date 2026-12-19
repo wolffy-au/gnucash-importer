@@ -193,7 +193,7 @@ post-import reconcile follow only after those gates pass.
 - [X] T065 Add an automated preexisting-mismatch apply test for issue #13: confirm a mismatch
   remains labeled preexisting, `--apply` proceeds when it introduces no additional mismatch,
   and the mismatch does not block the write, per FR-011/D-003.
-- [ ] T066 Preserve exact Decimal precision in `import_write._fraction`, rejecting unsupported
+- [X] T066 Preserve exact Decimal precision in `import_write._fraction`, rejecting unsupported
   precision or emitting an exact GnuCash fraction rather than truncating values beyond six
   decimal places.
 - [ ] T067 Route `BookError` raised by existing-transaction reads through the CLI's DataError
