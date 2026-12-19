@@ -196,5 +196,5 @@ post-import reconcile follow only after those gates pass.
 - [X] T066 Preserve exact Decimal precision in `import_write._fraction`, rejecting unsupported
   precision or emitting an exact GnuCash fraction rather than truncating values beyond six
   decimal places.
-- [ ] T067 Route `BookError` raised by existing-transaction reads through the CLI's DataError
+- [X] T067 Route `BookError` raised by existing-transaction reads through the CLI's DataError
   exit-code 3 handling for both `import` and `reconcile`, rather than allowing a traceback.

@@ -13,6 +13,7 @@ import gnucash_importer.cli as cli_module
 from fixtures import parser_book as pb
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.cli import main
+from gnucash_importer.errors import BookError, Problem
 from gnucash_importer.mapping import resolve_account
 from gnucash_importer.models import (
     ExistingTransaction,
@@ -972,3 +973,35 @@ def test_reconcile_never_marks_a_possible_duplicate(
     # Everyday's only existing split has no online_id, so nothing here is a bank-id match;
     # the possible duplicate and the amount/date/description duplicate are never candidates.
     assert book_path.read_bytes() == before
+
+
+# --- T067: existing-transaction read errors use the CLI data-error path -------
+
+
+@pytest.mark.parametrize("command", ["import", "reconcile"])
+def test_existing_transaction_book_error_is_reported_as_data_error(
+    command: str,
+    book_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    if command == "import":
+        export = tmp_path / "data-error-import.csv"
+    else:
+        export = tmp_path / "data-error-reconcile.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,SER-ERR\n",
+        encoding="utf-8",
+    )
+
+    def fail_book_read(_path: Path) -> tuple[ExistingTransaction, ...]:
+        raise BookError([Problem("malformed existing transaction", file=book_path)])
+
+    monkeypatch.setattr(cli_module, "load_existing_transactions", fail_book_read)
+
+    assert main([command, str(export), "--book", str(book_path)]) == 3
+    err = capsys.readouterr().err
+    assert "malformed existing transaction" in err
+    assert "1 problem" in err
