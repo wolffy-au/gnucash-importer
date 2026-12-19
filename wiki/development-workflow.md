@@ -6,6 +6,7 @@ sources:
   - AGENTS.md
   - scripts/pre_commit_checks.sh
   - scripts/pre_push_checks.sh
+  - scripts/prepare_gnucash_reconcile_validation.sh
   - .specify/memory/constitution.md
 ---
 
@@ -94,6 +95,16 @@ set, since it runs locally only, never in CI (`scripts/pre_push_checks.sh`;
 
 `scripts/pre_commit_checks.sh` never updates `poetry.lock`; run `poetry lock` (or
 `poetry update <pkg>`) deliberately when a dependency changes (`AGENTS.md` §Commands).
+
+### Manual GUI validation — `prepare_gnucash_reconcile_validation.sh`
+
+A separate, non-gating script builds a synthetic, already-reconciled book
+(`tests/fixtures/parser_book.write_book`) and runs `gnucash-importer import` and `reconcile`
+with `--apply` against it, then opens the result in the real GnuCash GUI (under `Xvfb`/`xdotool`
+for scripted interaction) so a human can confirm the reconciled split and starting balance match
+by eye (`scripts/prepare_gnucash_reconcile_validation.sh`). It only creates setup data and never
+changes application behaviour; it exits with instructions to install `gnucash`, `xvfb` and
+`xdotool` when any are missing.
 
 ## Hard rules
 

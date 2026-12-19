@@ -15,16 +15,20 @@ sources:
 `gnucash-importer` is a CLI that reads a bank CSV export, categorises each transaction (explicit
 rules first, with an AI fallback that requires human approval), skips duplicates, reconciles
 balances, and writes the result into a GnuCash book (`README.md` §opening). It is local and
-single-user: no API, no database, no web UI (`AGENTS.md`).
+single-user: no API, no database, no web UI.
 
-**Current status**: only reading and checking exports is implemented (the `read` command).
-Categorisation, duplicate detection and the book write path are later features
+**Current status**: reading and checking exports works (`read`), and so does duplicate-aware
+importing and reconciliation (`import`, `reconcile`). AI categorisation is a later feature
 (`README.md` §Status).
+
+**Writes are dry-run by default.** `import` and `reconcile` only write to the book with
+`--apply`; without it, they preview what they would do. `--apply` backs up the book first and
+never modifies an existing transaction or split (`README.md` §opening).
 
 ## Installing and running
 
 The tool is meant to be installed on the same machine that holds the user's GnuCash book, since
-it reads — and will later write — that book in place. Installation uses
+it reads and writes that book in place. Installation uses
 [uv](https://docs.astral.sh/uv/), which fetches Python 3.12 itself if needed
 (`README.md` §Installing):
 
@@ -40,8 +44,9 @@ wheel with `--force`.
 gnucash-importer read "$HOME\Downloads\export.csv" --book "$HOME\Documents\Home.gnucash"
 ```
 
-`read` only reads, so it is safe to run while GnuCash has the book open; later write features
-will require GnuCash to be closed first (`README.md` §Reading exports).
+`read` only reads, so it is safe to run while GnuCash has the book open; `import` and
+`reconcile` write to the book and need GnuCash closed first (`README.md` §Reading exports,
+§Installing).
 
 ## The `read` command
 
@@ -76,8 +81,8 @@ Key behaviour:
   explicitly instead of auto-recognising it, and `--account` names the GnuCash account for a
   format that has no account column.
 
-Full command and formats-file contracts live under
-`specs/001-bank-csv-parser/contracts/` — see [Feature: Bank CSV Parser](feature-bank-csv-parser.md).
+Full command and formats-file contracts live under `specs/001-bank-csv-parser/contracts/` — see
+[Feature: Bank CSV Parser](feature-bank-csv-parser.md).
 
 ### Exit codes
 
@@ -87,6 +92,68 @@ Full command and formats-file contracts live under
 | `2` | Usage error: bad options, or a path that does not exist or cannot be opened |
 | `3` | Data error: the content of the formats file, an export or the book is wrong |
 
+## The `import` command
+
+```sh
+gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
+    [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
+    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...]
+```
+
+`import` takes the same export, format and account options as `read`, then checks each row
+against the book for duplicates and reconciles opening/closing balances, before any write
+(`README.md` §Importing):
+
+- Without `--apply`, it prints duplicate classifications (new, duplicate, possible duplicate)
+  and the reconciliation preview, and writes nothing. Each possible duplicate is printed with
+  its source file and line.
+- `--accept-possible-duplicate SOURCE_FILE:LINE` accepts exactly one possible duplicate, named
+  by the file and line it was reported at; repeat the flag to accept several. A possible
+  duplicate not named this way is never written. An unrecognised target is a usage error.
+- `--apply` re-checks duplicates and reconciliation, then backs up the book and writes only the
+  new rows plus any accepted possible duplicates, atomically. Existing transactions are never
+  modified. A reconciliation mismatch the import would introduce blocks `--apply`; a mismatch
+  that already existed in the book does not. A GnuCash lock blocks apply with no change to the
+  book.
+- Account numbers and `online_id` values are only ever shown by their last 4 digits.
+
+Full details: see [Feature: MVP Import & Reconcile](feature-mvp-import-reconcile.md).
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Preview succeeded, or apply completed with reconciliation agreement |
+| `2` | Usage error, including an unrecognised `--accept-possible-duplicate` target, or a lock error |
+| `3` | Data error: the content of the formats file, an export or the book is wrong |
+| `4` | Reconciliation mismatch, before or after the write; a post-write mismatch leaves the written transactions in the book, and the run is still reported as failed |
+
+## The `reconcile` command
+
+```sh
+gnucash-importer reconcile EXPORT [EXPORT ...] --book BOOK \
+    [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
+    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...]
+```
+
+`reconcile` takes the same options as `import`, so it identifies the same tool-imported splits
+the matching `import` run would have written, and marks them reconciled in the book
+(`README.md` §Reconciling):
+
+- Without `--apply`, it previews which matched splits would be marked reconciled and writes
+  nothing.
+- `--apply` sets the reconciled state and statement date only on matched splits this tool
+  imported; it never touches an existing hand-entered split, and never touches a split
+  belonging to an unaccepted possible duplicate. `--accept-possible-duplicate` works the same
+  way as on `import`.
+- Apply proceeds, per account, only when that account's reconciled balance would agree exactly
+  with the bank's closing balance once the matched splits are marked; otherwise no split is
+  marked and the mismatch is reported. A GnuCash lock blocks apply with no change to the book.
+
+Exit codes are the same as `import`: `0` on a successful preview or apply, `2` on a usage or
+lock error, `3` on invalid export, format or book content, `4` when the account's reconciled
+balance disagrees with the bank's closing balance.
+
 ## Security and privacy posture
 
 This tool handles personal financial data, and its design reflects that (`SECURITY.md`
@@ -94,13 +161,14 @@ This tool handles personal financial data, and its design reflects that (`SECURI
 
 - Bank exports and `.gnucash` books are **never committed**; tests use only synthetic fixtures
   under `tests/fixtures/`.
-- AI-assisted categorisation (a planned feature) will send **only** transaction descriptions and
-  account names to the model — never account numbers, balances or the book itself — and shows
-  exactly what will be sent before the first call.
-- Writes will be dry-run by default, with the book backed up before any `--apply`.
+- Writes are dry-run by default, with the book backed up before any `--apply`, and existing
+  transactions and splits are never modified.
+- AI-assisted categorisation (a planned feature, not yet implemented) will send **only**
+  transaction descriptions and account names to the model — never account numbers, balances or
+  the book itself — and will show exactly what will be sent before the first call.
 
-Dependencies are monitored by Dependabot, `pip-audit` in CI, Snyk locally
-(`scripts/pre_push_checks.sh`), and the `vulnerability-remediator` agent
+Dependencies are monitored by Dependabot, `pip-audit` in CI, SonarQube/SonarCloud in CI, Snyk
+locally (`scripts/pre_push_checks.sh`), and the `vulnerability-remediator` agent
 (`SECURITY.md` §Dependency Vulnerabilities; see [Agents & Skills Catalog](agents-and-skills.md)).
 
 ### Reporting a vulnerability
@@ -108,10 +176,10 @@ Dependencies are monitored by Dependabot, `pip-audit` in CI, Snyk locally
 Security issues are reported through GitHub's private vulnerability reporting for the repository
 (Security tab → "Report a vulnerability"), never through public issues, discussions or PRs
 (`SECURITY.md` §Reporting a Vulnerability). A report should include a description and impact, a
-reproduction or proof-of-concept, the affected component (CSV parsing, the AI categorisation
-request, GnuCash file writing, or a specific dependency) and any suggested mitigation.
-`gnucash-importer` is pre-1.0: only the latest commit on `main` receives security fixes; earlier
-tags are not patched (`SECURITY.md` §Supported Versions).
+reproduction or proof-of-concept, the affected component (CSV parsing, duplicate detection,
+GnuCash file writing, or a specific dependency) and any suggested mitigation. `gnucash-importer`
+is pre-1.0: only the latest commit on `main` receives security fixes; earlier tags are not
+patched (`SECURITY.md` §Supported Versions).
 
 ## Development quick reference
 

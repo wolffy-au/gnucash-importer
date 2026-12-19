@@ -1,5 +1,5 @@
 generated: '2026-12-19'
-generator: github-copilot-cli
+generator: claude-sonnet-5
 topics:
   overview:
     title: Project Overview
@@ -8,11 +8,11 @@ topics:
     sources:
       files:
         README.md:
-          sha256: 1296cc5521493ff7fe8fe0f17c6150910da8ca88621bb385f65256f5992174db
-          lines: 92
+          sha256: b9138ada7f3d8fad7f9a909720d944d8dc0e9c9f860e89bc387a01d9016dd4d8
+          lines: 170
         SECURITY.md:
-          sha256: 2fdc72562c21e0eb60bd9d1ad1d15e9b223b3f0991979c55976085e6886a63bf
-          lines: 58
+          sha256: 7adcea17d805aea21a6314991e67f496db0bb786eea72013fa449b5dc4db0b8f
+          lines: 60
       urls: {}
   architecture:
     title: Architecture & Technical Design
@@ -21,8 +21,8 @@ topics:
     sources:
       files:
         AGENTS.md:
-          sha256: 6614895682ffec66810e1530bb04f28fc6ac596dc845393f3e37d8decb460f8f
-          lines: 95
+          sha256: f662d4074c1cf277163f4c95556610e7517c1770cbec58f14ead588366cdf07a
+          lines: 96
         specs/TECHNICAL.md:
           sha256: 10e8329fb1d246d3e754c78eb0cb8dce3ec99b1ad77fa17dd5e14f61549dc390
           lines: 149
@@ -30,29 +30,38 @@ topics:
           sha256: d4833a2e77640001a160c89517cf5df971b49e4b188204446ee9e0b390c0b577
           lines: 1
         src/gnucash_importer/book.py:
-          sha256: 33c782569684cc68ea719356a2b100ac6a91e491e12184f12eb944e5f057b071
-          lines: 192
+          sha256: c0de84702d906f3aa1e2ac8064b49b4fd7d36514ff9e2405da198b5e65c20908
+          lines: 309
         src/gnucash_importer/cli.py:
-          sha256: f945f71c392893a24b482354d0c5eb38c83bf4b405d15f5580311720f175f0d7
-          lines: 254
+          sha256: dd61d7c1f56aaf453f9b4c4978c94e39f13018a73c7dc0d906bde2b0903ec614
+          lines: 577
+        src/gnucash_importer/duplicate.py:
+          sha256: 951210911e47bbf4aea6af0423f94717c2e7f4cdc68ea9604ecc60093fd9388d
+          lines: 125
         src/gnucash_importer/errors.py:
-          sha256: 0234192e09ecdb883e7e3b8b773ce740f5e4a0243969bd4a097cbf69634b0e6e
-          lines: 68
+          sha256: eceb39389aa31ad42ad35050d8cb9ad722744bcf482746c2ff334ba89e38c933
+          lines: 69
+        src/gnucash_importer/import_write.py:
+          sha256: 790bb2eeb920a95f165525ab0bd17b0cc5cfd4769ab6ff27ee6e08b1443ba8ae
+          lines: 293
         src/gnucash_importer/mapping.py:
           sha256: 93ce60168c2925e6c7d79c6d4c8990c6072710cc76ed242f28fc2311b0732322
           lines: 108
         src/gnucash_importer/models.py:
-          sha256: 218d138651b4e481445c48fbda88535cdef19d5f04da5fdd250811c67c000c09
-          lines: 37
+          sha256: cfe5b371bf7ef8f06760d42fee481272cd51ea19f767ed9959911a696259460d
+          lines: 124
         src/gnucash_importer/parsers/__init__.py:
           sha256: eead263ae6ee215613c991604594a9e7d808e8ce46c86d510ed302f7cb05f7c8
           lines: 1
         src/gnucash_importer/parsers/csv_export.py:
-          sha256: fd24cfbfd22ac49c426b3d9b8bf0eec9d542c3d88f036bbe9bc3664f05a4aae8
-          lines: 219
+          sha256: e64021208175a337201dde4be9058c248d67ccf6ae7325799eca3da5910ed0b5
+          lines: 231
         src/gnucash_importer/parsers/formats.py:
-          sha256: ac505637d34fbe4a91e76c64f191d54b5eaee5ae5ee01bff0e86a270ffe16c5f
-          lines: 357
+          sha256: 88a168113da114b000060109192e821c916ad70366ab4c1fa4130fc0472c7d28
+          lines: 361
+        src/gnucash_importer/reconcile.py:
+          sha256: 43f330435b3d29e210ba4d8752712ecacec28260dd3aaf36709cbf272630e637
+          lines: 138
         src/gnucash_importer/summary.py:
           sha256: 8e8c834d404f8f62b32f6558e369b45e2bad5c21b448354f331606992d8c93d7
           lines: 238
@@ -67,14 +76,17 @@ topics:
           sha256: d1ce46fd9a17be2fdc7792e3e64e3b7ef65c6152552af059c8a79a543e4d4239
           lines: 98
         AGENTS.md:
-          sha256: 6614895682ffec66810e1530bb04f28fc6ac596dc845393f3e37d8decb460f8f
-          lines: 95
+          sha256: f662d4074c1cf277163f4c95556610e7517c1770cbec58f14ead588366cdf07a
+          lines: 96
         scripts/pre_commit_checks.sh:
           sha256: 640146860f1d36a4ede587736c3ec57f6f93c4b4467f9b8d9102d066ed94aa48
           lines: 46
         scripts/pre_push_checks.sh:
-          sha256: 00d1f354736fd3cb3c019f48d7f55df0c47c6d1722df4f6fcb7ff59282c55110
+          sha256: 41eee3843225b5e833ddcf9dc4531a4a924b543a94cd29e8b745e5c933c140de
           lines: 48
+        scripts/prepare_gnucash_reconcile_validation.sh:
+          sha256: 85d762fd0693e6e9a026f2dd8b0e6ffd51a3a331ebfb4ada12d27e773f247e27
+          lines: 68
       urls: {}
   release-process:
     title: Release Process
@@ -83,8 +95,8 @@ topics:
     sources:
       files:
         CHANGELOG.md:
-          sha256: 5c07eb13b7ca77e725bb311dcfdc43414d7fedf235b69a95b06011aecd8e7007
-          lines: 14
+          sha256: 281a64e52e9b52463c6b798bbf630793dc25bc575c2553167fe82a98362304b6
+          lines: 53
         RELEASE.md:
           sha256: 2b772e09e2d945fe078cfc6128ccc833e38842d39644ee38dca899d75c2dc7e5
           lines: 141
@@ -95,6 +107,15 @@ topics:
     built: '2026-12-19'
     sources:
       files:
+        specs/001-bank-csv-parser/checklists/requirements.md:
+          sha256: bfec20837dd4b8e979717147fd8ecd208b3bbdba619a906e570b8a67cfe09e9f
+          lines: 54
+        specs/001-bank-csv-parser/contracts/cli.md:
+          sha256: ac5b25ff9dd42a10adc21bf5c6399f3cd95bbb81deeefca485705eb4476acfd2
+          lines: 72
+        specs/001-bank-csv-parser/contracts/formats-file.md:
+          sha256: c3c5565254d462a10635643f81e19af3f003791d193408b8991ada6cafc4980c
+          lines: 60
         specs/001-bank-csv-parser/data-model.md:
           sha256: a637ad06b47c8dee86ee26690d9334b5d719f45b8e9e44848a18d14e89136e6f
           lines: 139
@@ -102,8 +123,8 @@ topics:
           sha256: 0892ec25451dcba7a10d89e843048579da6083a910da082bb0960167a09c1633
           lines: 175
         specs/001-bank-csv-parser/quickstart.md:
-          sha256: fd4721d0b4d8d26a1fe271202cf90293688af265f18fdaa335e1e098a64766e8
-          lines: 90
+          sha256: 987b4b95e11cbbac70e113bc5941f4fed3b14e8cc14c5b5f0b4812185ebfa61c
+          lines: 94
         specs/001-bank-csv-parser/research.md:
           sha256: 76bc01880c5139e4ddec7a9a74adc29bca2019b77a86d15782b7d6af64ba7d12
           lines: 105
@@ -114,6 +135,37 @@ topics:
           sha256: b71c43516724b5c89c5503bb5306242428c96dfe0cffc90e2ac9de1b617ce91f
           lines: 287
       urls: {}
+  feature-mvp-import-reconcile:
+    title: 'Feature: MVP Import & Reconcile (002)'
+    page: wiki/feature-mvp-import-reconcile.md
+    built: '2026-12-19'
+    sources:
+      files:
+        specs/002-mvp-import-reconcile/checklists/requirements.md:
+          sha256: a240f1c1e850d160073f4ae1380ce9f7b48d95024153f1fe789f8ea3f8a173c3
+          lines: 41
+        specs/002-mvp-import-reconcile/contracts/cli.md:
+          sha256: 70aabe858179e534201f7da21a0663d9959d9567a83dc084a14748aa617db979
+          lines: 80
+        specs/002-mvp-import-reconcile/data-model.md:
+          sha256: c025a1eff6f1563b4e73d8ee2daacdb1e490d2cd96d28de8af2454ab3aa4e374
+          lines: 73
+        specs/002-mvp-import-reconcile/plan.md:
+          sha256: 4276a037a419e127d0d16253ec9933588e5e4d0ee1b859911b06731d3b03e811
+          lines: 113
+        specs/002-mvp-import-reconcile/quickstart.md:
+          sha256: a8fcfec32d2caf527cc8e246c4f095c60cceeb10cd595639c18a0bfe4337920a
+          lines: 94
+        specs/002-mvp-import-reconcile/research.md:
+          sha256: 4f6cc84d7e88e0c87989dac2cc67cc391c8ecccf5bc602b0c0f327338da4f725
+          lines: 106
+        specs/002-mvp-import-reconcile/spec.md:
+          sha256: a79d0a857075034eeb3171cda3666892f374760ff4176ceca7ee27e9d463d2a7
+          lines: 297
+        specs/002-mvp-import-reconcile/tasks.md:
+          sha256: d614c014e591d37fb994348135b4c598468b055999bd55c19533015641db43d1
+          lines: 200
+      urls: {}
   agents-and-skills:
     title: Agents & Skills Catalog
     page: wiki/agents-and-skills.md
@@ -121,9 +173,9 @@ topics:
     sources:
       files:
         .claude/agents/README.md:
-          sha256: c457e2fbc4ccb301e17891931ce300a49341b490c019f6d219235954e9e70b04
+          sha256: b9f27b988f832fc200c0d80bc6e951cbd039e48cb8cff992adb61f48fd9b3faf
           lines: 47
         .claude/skills/README.md:
-          sha256: 00a9fdb41166d6298e58ef3f73fe52784ccbc9944592aeb2795c38acef4f5791
-          lines: 86
+          sha256: 5b89cdbfcf003e5e8ce6747b3f198730de378c9076f6d62357211dafc7dd75dc
+          lines: 88
       urls: {}

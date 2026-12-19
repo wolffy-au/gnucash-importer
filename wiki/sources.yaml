@@ -42,6 +42,22 @@ topics:
       - path: specs/001-bank-csv-parser/research.md
       - path: specs/001-bank-csv-parser/quickstart.md
       - path: specs/001-bank-csv-parser/tasks.md
+      - path: specs/001-bank-csv-parser/checklists/requirements.md
+      - path: specs/001-bank-csv-parser/contracts/cli.md
+      - path: specs/001-bank-csv-parser/contracts/formats-file.md
+
+  - name: feature-mvp-import-reconcile
+    title: "Feature: MVP Import & Reconcile (002)"
+    description: Spec, plan, data model, and tasks for importing into the book and reconciling balances.
+    sources:
+      - path: specs/002-mvp-import-reconcile/spec.md
+      - path: specs/002-mvp-import-reconcile/plan.md
+      - path: specs/002-mvp-import-reconcile/data-model.md
+      - path: specs/002-mvp-import-reconcile/research.md
+      - path: specs/002-mvp-import-reconcile/quickstart.md
+      - path: specs/002-mvp-import-reconcile/tasks.md
+      - path: specs/002-mvp-import-reconcile/checklists/requirements.md
+      - path: specs/002-mvp-import-reconcile/contracts/cli.md
 
   - name: agents-and-skills
     title: Agents & Skills Catalog

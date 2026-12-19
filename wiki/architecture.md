@@ -8,12 +8,15 @@ sources:
   - src/gnucash_importer/__init__.py
   - src/gnucash_importer/book.py
   - src/gnucash_importer/cli.py
+  - src/gnucash_importer/duplicate.py
   - src/gnucash_importer/errors.py
+  - src/gnucash_importer/import_write.py
   - src/gnucash_importer/mapping.py
   - src/gnucash_importer/models.py
   - src/gnucash_importer/parsers/__init__.py
   - src/gnucash_importer/parsers/csv_export.py
   - src/gnucash_importer/parsers/formats.py
+  - src/gnucash_importer/reconcile.py
   - src/gnucash_importer/summary.py
 ---
 
@@ -22,18 +25,24 @@ sources:
 
 ## Scope and technologies
 
-`gnucash-importer` targets Python 3.12 (`AGENTS.md` §Active Technologies) and is built with Poetry
-(`AGENTS.md` §Active Technologies). Its active dependencies and their rationale:
+`gnucash-importer` targets Python 3.12 (`AGENTS.md` §Active Technologies) and is built with
+Poetry. Its active dependencies and their rationale:
 
-- `defusedxml` reads the GnuCash book's accounts (`src/gnucash_importer/book.py`): streaming,
-  read-only, and tolerant of plain or gzip XML.
-- `gnewcash` (MIT) remains a dependency for the *planned* write path, but version 1.4.0 cannot
-  load books containing lots ([pbromwelljr/gnewcash#49](https://github.com/pbromwelljr/gnewcash/issues/49)),
-  so it must be re-evaluated before that feature is built (`AGENTS.md` §Active Technologies).
+- `defusedxml` reads the GnuCash book's accounts and existing transactions
+  (`src/gnucash_importer/book.py`): streaming, read-only, and tolerant of plain or
+  gzip-compressed XML.
+- `gnewcash` was **dropped entirely** — it is not a dependency. Version 1.4.0 cannot load
+  books containing lots ([pbromwelljr/gnewcash#49](https://github.com/pbromwelljr/gnewcash/issues/49)),
+  and its own writer would have rewritten every transaction in the book rather than
+  appending. The write path instead uses a minimal, purpose-built writer
+  (`src/gnucash_importer/import_write.py`; see
+  `specs/002-mvp-import-reconcile/research.md`, and
+  [Feature: MVP Import & Reconcile](feature-mvp-import-reconcile.md)) (`AGENTS.md`
+  §Active Technologies).
 
 Testing uses `pytest` + `pytest-cov` with an 80% coverage gate in CI; linting and typing use
-`ruff` and `mypy --strict`. Security scanning uses `pip-audit` (CI), Snyk (local), and Dependabot
-(`AGENTS.md` §Active Technologies).
+`ruff` and `mypy --strict`. Security scanning uses `pip-audit` (CI), Snyk (local), Dependabot
+and SonarQube/SonarCloud (CI) (`AGENTS.md` §Active Technologies).
 
 ## Module layout
 
@@ -44,13 +53,13 @@ tests/fixtures/         # SYNTHETIC data only
 ```
 
 (`AGENTS.md` §Project Structure). One concern per module: `book.py` is the only module that
-touches gnewcash (and currently doesn't — it reads the book itself); parsers, categorisation and
-dedupe work on plain `models` records and are testable without a book
+reads a book, and `import_write.py` the only one that writes to it; parsers, duplicate
+detection and reconciliation work on plain `models` records and are testable without a book
 (`specs/TECHNICAL.md` §File Structure).
 
 ### `models.py` — shared records
 
-Two frozen, slotted dataclasses that every other module builds on
+Frozen, slotted dataclasses that every other module builds on
 (`src/gnucash_importer/models.py`):
 
 - `BookAccount`: a read-only snapshot of one GnuCash account — `guid`, `full_name`
@@ -60,27 +69,49 @@ Two frozen, slotted dataclasses that every other module builds on
   never holds a full bank account number — only `last4`. Fields: `account`, `last4`, `date`,
   `amount` (money out negative), `narrative`, `bank_category`, `bank_id`, `balance_after`,
   `format_name`, `source_file`, `source_line`.
+- `ExistingSplit` / `ExistingTransaction`: one split and one transaction read back from the
+  book, used by duplicate detection and reconciliation — `guid`, `account_guid`, `amount`,
+  `reconciled_state`, `reconciled_date` and `online_id` on a split; `guid`, `date`,
+  `description` and `splits` on a transaction.
+- `DuplicateClassification` (`NEW` / `DUPLICATE` / `POSSIBLE_DUPLICATE`) and `DuplicateResult`:
+  the count-aware outcome for one incoming row, with the existing splits it matched and why.
+- `ReconciliationStatus` (`AGREE` / `MISMATCH` / `UNAVAILABLE`) and `ReconciliationResult`:
+  opening/closing balances (book and bank), the preexisting and introduced differences, and
+  the resulting status for one account.
+- `ImportBatch`: the source exports, new rows, accepted possible duplicates, the rows actually
+  written (in write order), and the backup path from one `import --apply` run.
+- `WriteDecision`: evidence recorded for the selected GnuCash write implementation
+  (round-trip and `gnucash --check-repair` results, whether unrelated data changed).
 
 ### `errors.py` — problems and exit codes
 
-Defines `Problem` (one defect, rendered as `file:line[-end_line]: field: message`, with unknown
-parts omitted) and the error hierarchy: `ImporterError` (base, exit 1) →
+Defines `Problem` (one defect, rendered as `file:line[-end_line]: field: message`, with
+unknown parts omitted) and the error hierarchy: `ImporterError` (base, exit 1) →
 `UsageError` (exit 2: bad options or an unopenable path) and `DataError` (exit 3: carries every
 collected `Problem` so they are reported together) → `FormatsFileError` and `BookError`
-(both `DataError` subclasses) (`src/gnucash_importer/errors.py`).
+(both `DataError` subclasses). `EXIT_RECONCILIATION` (4) is the reconciliation-mismatch code
+used by `import` and `reconcile` (`src/gnucash_importer/errors.py`).
 
 ### `book.py` — reading the GnuCash book
 
 `load_book_accounts(path)` reads only the account section of a plain or gzip-compressed GnuCash
-XML book, read-only, with a streaming parser (`src/gnucash_importer/book.py:75-82`) that stops at
-the first `<gnc:transaction>` or `<gnc:template-transactions>` tag. For each account it extracts
-GUID, name, full name (built by walking the parent chain), type, code, placeholder flag, and any
-`import-map/csv-account-map` entries. It deliberately does **not** use `gnewcash`: version 1.4.0
-mistakes the `<lot:id>` inside accounts that hold lots for the account's own id, so loading fails
-when a split looks up its account (`src/gnucash_importer/book.py` module docstring; see
-[R1 in the bank-CSV-parser feature](feature-bank-csv-parser.md#research-decisions)). A
+XML book, read-only, with a streaming parser that stops at the first `<gnc:transaction>` or
+`<gnc:template-transactions>` tag. For each account it extracts GUID, name, full name (built by
+walking the parent chain), type, code, placeholder flag, and any `import-map/csv-account-map`
+entries. It deliberately does **not** use `gnewcash`: version 1.4.0 mistakes the `<lot:id>`
+inside accounts that hold lots for the account's own id, so loading fails when a split looks up
+its account (`src/gnucash_importer/book.py` module docstring; see
+[R1 in the bank-CSV-parser feature](feature-bank-csv-parser.md#design-decisions-research)). A
 `BookAccounts` result exposes `by_guid`, `csv_account_map`, and helper methods `by_full_name` and
 `codes()`.
+
+`load_existing_transactions(path)` reads every real transaction and its splits the same
+streaming way, stopping before scheduled-transaction templates (a template transaction is
+itself a `<gnc:transaction>` element nested under `<gnc:template-transactions>`, so the code
+breaks on that section's *start* event rather than relying on an "end" event that would fire
+too late). Each split records its reconciled state, reconcile date, and `online_id` slot when
+present — the signal duplicate detection and reconciliation use to recognise rows this tool (or
+GnuCash's own bank import) previously wrote (`src/gnucash_importer/book.py`).
 
 ### `mapping.py` — resolving accounts
 
@@ -127,15 +158,97 @@ problems — mapping failures, an account split across files, balance breaks —
 one `DataError` rather than raised individually, matching the validation order described in
 [Feature: Bank CSV Parser](feature-bank-csv-parser.md#data-model).
 
-### `cli.py` — the `read` subcommand
+### `duplicate.py` — count-aware duplicate detection
 
-`build_parser()` wires up `argparse` with `--version` and the `read` subcommand
-(`EXPORT...`, `--book`, `--formats`, `--format`, `--account`). `read_exports()` orchestrates the
-whole pipeline in the order: check paths exist and open → load formats → recognise or validate
-one format across all files → read every export → load the book's accounts → resolve account
-mappings → summarise, check balances and collect problems. `main()` catches `UsageError` and
-`DataError` to print the right message and return the matching exit code
-(`src/gnucash_importer/cli.py`).
+`detect_duplicates(incoming, existing)` classifies each incoming `ImportedTransaction` against
+the book's existing splits for the *same* target account, consuming each existing split at most
+once so count-aware matching holds (two legitimately identical purchases are not conflated with
+each other) (`src/gnucash_importer/duplicate.py`). Per row, in order:
+
+1. A bank transaction id match — the incoming row's `bank_id` equals an unconsumed split's
+   `online_id` slot — is always `DUPLICATE`, with reason `BANK_ID_MATCH_REASON`. This is the
+   only match [`reconcile.py`](#reconcilepy--per-account-reconciliation) treats as reliably
+   known to be a tool-written split, rather than a hand-entered one that merely shares an
+   amount, date and description.
+2. Failing that, an unconsumed split with the same amount, within
+   `POSSIBLE_DUPLICATE_DAYS` (3) of the row's date, and a `normalise_description()`-equal
+   narrative is an exact `DUPLICATE` match.
+3. An unconsumed split matching on amount and date alone (description differs) is a
+   `POSSIBLE_DUPLICATE` — reported to the user, never written unless named with
+   `--accept-possible-duplicate`.
+4. Otherwise the row is `NEW`.
+
+`normalise_description()` case-folds and keeps only alphanumeric tokens, so punctuation and
+case differences never block a description match.
+
+### `import_write.py` — writing and marking the book
+
+The purpose-built writer that replaces `gnewcash` for the write path
+(`src/gnucash_importer/import_write.py`):
+
+- `is_gnucash_locked(path)` checks GnuCash's own `.lock`/`.LCK`/`.LOCK` marker files before any
+  write is attempted.
+- `backup_book(path)` copies the book to a sibling `<name>.bakN` file (incrementing `N` until an
+  unused name is found) before every apply.
+- `atomic_replace(path, data)` writes to a temporary file in the book's own directory, `fsync`s
+  it, then `os.replace`s it over the original — so a crash mid-write never leaves a half-written
+  book.
+- `_transaction_xml()` builds one `<gnc:transaction>` with two splits — the mapped account and
+  a balancing split against an existing `Imbalance` account (`find_imbalance_guid()`; the writer
+  does not create one) — using the book's own first-found transaction currency
+  (`_book_currency()`), with `_fraction()` converting a `Decimal` amount to GnuCash's
+  `numerator/denominator` split-value syntax.
+- `apply_import(path, rows)` backs up, inserts the new transactions' XML just before
+  `</gnc:book>` (or before `<gnc:template-transactions>` when present), updates the transaction
+  `<gnc:count-data>`, and atomically replaces the file. Existing transactions and splits are
+  never rewritten.
+- `mark_imported_reconciled(path, matched_split_ids, statement_date)` sets
+  `<split:reconciled-state>` to `y` and adds a `<split:reconcile-date>` only on the named split
+  ids — never touching any other split's XML.
+- `apply_batch()` combines new rows and accepted possible duplicates into one write and returns
+  an `ImportBatch` recording what was written and where the backup landed.
+
+### `reconcile.py` — per-account reconciliation
+
+Compares two book snapshots against the bank's own opening and closing balances
+(`src/gnucash_importer/reconcile.py` module docstring; `data-model.md`'s `ReconciliationResult`):
+
+- `reconcile_account()` computes `opening_book`/`opening_bank` (just before the export window,
+  untouched by the proposed rows — a mismatch here is `preexisting_difference`, FR-011/D-003)
+  and `closing_book`/`closing_bank` (the book's balance at the export's final date plus the
+  proposed new rows, against the bank's balance at that date — its mismatch is `difference`).
+  `introduced_difference = difference - preexisting_difference` is how much worse or better the
+  import's own rows make the account; apply may proceed when this is zero even if a preexisting
+  mismatch remains.
+- `tool_imported_matches(duplicates)` returns only the splits matched by bank transaction id
+  (never an amount/date/description match), since that is the only reliable signal that a split
+  was written by this tool (or GnuCash's own bank import) rather than hand-entered — `reconcile`
+  never amends a hand-entered split's reconciled state (option B, D-004, FR-007).
+  `reconciled_balance()` sums an account's already-reconciled splits plus those about to be
+  marked, which `cli.py`'s `reconcile` command compares exactly against the bank's closing
+  balance before marking anything (FR-024).
+
+### `cli.py` — the `read`, `import` and `reconcile` subcommands
+
+`build_parser()` wires up `argparse` with `--version` and three subcommands: `read` (`EXPORT...`,
+`--book`, `--formats`, `--format`, `--account`); `import` and `reconcile` (the same options plus
+`--apply` and repeatable `--accept-possible-duplicate SOURCE_FILE:LINE`).
+
+- `read_exports()` orchestrates the shared read pipeline: check paths exist and open → load
+  formats → recognise or validate one format across all files → read every export → load the
+  book's accounts → resolve account mappings → summarise, check balances and collect problems.
+- `_run_import()` loads existing transactions, classifies duplicates, validates any
+  `--accept-possible-duplicate` targets, runs reconciliation on the rows that would be written,
+  and prints both previews. A blocking mismatch (`_blocking_mismatch()`: a `MISMATCH` with a
+  non-zero `introduced_difference`) returns `EXIT_RECONCILIATION` without writing. With
+  `--apply`, it writes via `apply_batch()`, then re-reads the book and re-reconciles; a
+  post-write mismatch is still reported as failed even though the written transactions remain in
+  the book.
+- `_run_reconcile()` finds tool-imported matches, checks each mapped account's reconciled
+  balance against the bank's closing balance, and — with `--apply` — marks only the accounts
+  that agreed via `mark_imported_reconciled()`.
+- `main()` catches `UsageError` and `DataError` to print the right message and return the
+  matching exit code for whichever subcommand ran (`src/gnucash_importer/cli.py`).
 
 ## Code style and standards (`specs/TECHNICAL.md`)
 
@@ -151,13 +264,14 @@ mappings → summarise, check balances and collect problems. `main()` catches `U
   timezone (`specs/TECHNICAL.md` §Money and Dates).
 - **Dataclasses**: fields without defaults precede fields with defaults;
   `@dataclass(frozen=True, slots=True)` is preferred for records.
-- **Duplicate detection** (planned feature): grouped by `(amount, date, normalised description)`,
-  count-aware (two legitimately identical purchases are not conflated with each other), and
-  compared against the book, not just the batch; the bank's transaction id is used when the
-  export provides one (`AGENTS.md` §Hard rules, `specs/TECHNICAL.md` §Duplicate Detection).
+- **Duplicate detection**: grouped by `(amount, date, normalised description)`, count-aware (two
+  legitimately identical purchases are not conflated with each other), and compared against the
+  book, not just the batch; the bank's transaction id is used when the export provides one
+  (`AGENTS.md` §Hard rules, `specs/TECHNICAL.md` §Duplicate Detection) — implemented in
+  `duplicate.py` above.
 - **Error management**: domain exceptions derive from one base; bare `Exception` is never raised
   or caught in application code; CLI exit codes are `0` success, `1` unexpected error, `2` usage
-  error, `3` data/validation error, `4` reconciliation mismatch (a later feature).
+  error, `3` data/validation error, `4` reconciliation mismatch.
 - **Logging**: the `logging` module with standard levels, never `print` outside the CLI's user
   output; transaction descriptions, amounts, account names and file contents are never logged
   above `DEBUG`, and nothing sent to the AI service is ever logged
@@ -171,24 +285,25 @@ mappings → summarise, check balances and collect problems. `main()` catches `U
 
 One `tests/test_<module>.py` per production module, each with positive and negative cases
 (`specs/TECHNICAL.md` §Testing). Test fixtures are synthetic only — real exports or books are
-never committed. The write path (when built) must pass a book round-trip test: load → save
-unchanged → reload (byte-for-byte identical accounts, transactions, splits, prices, scheduled
-transactions and unknown elements); import a batch → save → reload (only the expected new
-transactions appear, existing ones are unchanged); re-run the same import (idempotent via
-duplicate detection); cover both plain and gzip books and Unicode/quote/XML-special-character
-descriptions; a failed or aborted run must leave the original file untouched, restorable from its
-backup (`specs/TECHNICAL.md` §Book round-trip testing).
+never committed. The write path must pass a book round-trip test: load → save unchanged → reload
+(byte-for-byte identical accounts, transactions, splits, prices, scheduled transactions and
+unknown elements); import a batch → save → reload (only the expected new transactions appear,
+existing ones are unchanged); re-run the same import (idempotent via duplicate detection); cover
+both plain and gzip books and Unicode/quote/XML-special-character descriptions; a failed or
+aborted run must leave the original file untouched, restorable from its backup
+(`specs/TECHNICAL.md` §Book round-trip testing; implemented by `import_write.py` above).
 
 ## Specification practice and UML coverage
 
 Feature work follows Spec Kit (`speckit-specify` → `plan` → `tasks` → `implement`) against the
 constitution; requirements get stable IDs (`FR-001`, `SC-001`) that are measurable and map to
 tasks and tests (`specs/TECHNICAL.md` §Specification Practice). Every feature spec considers all
-14 UML diagram types and records the decision for each in a "UML Diagram Coverage" table: `spec.md`
-diagrams describe behaviour and use conceptual classes; `plan.md` carries structural diagrams
-(component, package) and `data-model.md` the design-level class diagram. Diagrams follow the
-text — any edit to `spec.md` or `plan.md` must update affected diagrams in the same change, and
-`scripts/pre_commit_checks.sh` checks every `specs/**/*.puml` with `plantuml -checkonly` and fails
-if its rendered `.svg` is missing. See [Feature: Bank CSV Parser](feature-bank-csv-parser.md) for
-a worked example of this practice, and [Development Workflow](development-workflow.md) for the
-surrounding process and gates.
+14 UML diagram types and records the decision for each in a "UML Diagram Coverage" table:
+`spec.md` diagrams describe behaviour and use conceptual classes; `plan.md` carries structural
+diagrams (component, package) and `data-model.md` the design-level class diagram. Diagrams follow
+the text — any edit to `spec.md` or `plan.md` must update affected diagrams in the same change,
+and `scripts/pre_commit_checks.sh` checks every `specs/**/*.puml` with `plantuml -checkonly` and
+fails if its rendered `.svg` is missing. See [Feature: Bank CSV Parser](feature-bank-csv-parser.md)
+and [Feature: MVP Import & Reconcile](feature-mvp-import-reconcile.md) for worked examples of this
+practice, and [Development Workflow](development-workflow.md) for the surrounding process and
+gates.
