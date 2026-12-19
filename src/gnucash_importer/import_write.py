@@ -173,7 +173,7 @@ def _transaction_xml(
         "  <trn:splits>\n"
         "    <trn:split>\n"
         f'      <split:id type="guid">{split_guid}</split:id>\n'
-        f"      <split:reconcile-state>n</split:reconcile-state>\n"
+        f"      <split:reconciled-state>n</split:reconciled-state>\n"
         f"      <split:value>{bank_amount}</split:value>\n"
         f"      <split:quantity>{bank_amount}</split:quantity>\n"
         f'      <split:account type="guid">{row.account.guid}</split:account>\n'
@@ -181,7 +181,7 @@ def _transaction_xml(
         "    </trn:split>\n"
         "    <trn:split>\n"
         f'      <split:id type="guid">{imbalance_split_guid}</split:id>\n'
-        "      <split:reconcile-state>n</split:reconcile-state>\n"
+        "      <split:reconciled-state>n</split:reconciled-state>\n"
         f"      <split:value>{imbalance_amount}</split:value>\n"
         f"      <split:quantity>{imbalance_amount}</split:quantity>\n"
         f'      <split:account type="guid">{imbalance_guid}</split:account>\n'
@@ -248,7 +248,7 @@ def mark_imported_reconciled(
     for split_id in matched_split_ids:
         pattern = (
             rf'(<trn:split>\s*<split:id type="guid">{re.escape(split_id)}</split:id>.*?)'
-            r"<split:reconcile-state>[^<]*</split:reconcile-state>"
+            r"<split:reconciled-state>[^<]*</split:reconciled-state>"
             r"(.*?)"
             r"</trn:split>"
         )
@@ -256,7 +256,7 @@ def mark_imported_reconciled(
             pattern,
             lambda match: (
                 match.group(1)
-                + "<split:reconcile-state>y</split:reconcile-state>"
+                + "<split:reconciled-state>y</split:reconciled-state>"
                 + match.group(2)
                 + f"<split:reconcile-date><ts:date>{statement_date.isoformat()} "
                 "00:00:00 +0000</ts:date></split:reconcile-date></trn:split>"

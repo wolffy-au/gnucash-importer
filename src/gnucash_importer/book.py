@@ -172,7 +172,7 @@ def _parse_split(element: Element) -> ExistingSplit | None:
     if not guid or not account_guid or not value:
         return None
     state = (
-        element.findtext("split:reconcile-state", default="n", namespaces=_NAMESPACES).strip()
+        element.findtext("split:reconciled-state", default="n", namespaces=_NAMESPACES).strip()
         or "n"
     )
     reconciled_text = element.findtext(
