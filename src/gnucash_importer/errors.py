@@ -8,6 +8,7 @@ EXIT_OK = 0
 EXIT_UNEXPECTED = 1
 EXIT_USAGE = 2
 EXIT_DATA = 3
+EXIT_RECONCILIATION = 4
 
 
 @dataclass(frozen=True, slots=True)

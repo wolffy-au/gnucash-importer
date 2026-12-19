@@ -8,20 +8,20 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Verify the worktree, Python 3.12 Poetry environment and clean baseline in `.worktrees/002-mvp-import-reconcile/`
-- [ ] T002 Extend the dependency manifest for the patched or forked gnewcash package in `pyproject.toml`
-- [ ] T003 [P] Add synthetic GnuCash fixture generation support in `tests/fixtures/parser_book.py`
+- [X] T001 Verify the worktree, Python 3.12 Poetry environment and clean baseline in `.worktrees/002-mvp-import-reconcile/`
+- [ ] T002 Extend the dependency manifest for the patched or forked gnewcash package in `pyproject.toml` (blocked: pending the write-path decision — see research.md's open question)
+- [X] T003 [P] Add synthetic GnuCash fixture generation support in `tests/fixtures/parser_book.py`
 - [ ] T004 [P] Add synthetic import/export fixtures in `tests/fixtures/`
-- [ ] T005 [P] Document the selected CLI contract in `specs/002-mvp-import-reconcile/contracts/cli.md`
+- [X] T005 [P] Document the selected CLI contract in `specs/002-mvp-import-reconcile/contracts/cli.md`
 
 ## Phase 2: Foundational
 
-- [ ] T006 Extend shared records with existing split and transaction fields in `src/gnucash_importer/models.py`
-- [ ] T007 [P] Extend the streaming book reader for transactions and splits in `src/gnucash_importer/book.py`
-- [ ] T008 [P] Add import and reconcile exit codes and domain errors in `src/gnucash_importer/errors.py`
-- [ ] T009 [P] Add atomic backup and lock-detection helpers in `src/gnucash_importer/import_write.py`
+- [X] T006 Extend shared records with existing split and transaction fields in `src/gnucash_importer/models.py`
+- [X] T007 [P] Extend the streaming book reader for transactions and splits in `src/gnucash_importer/book.py`
+- [X] T008 [P] Add import and reconcile exit codes and domain errors in `src/gnucash_importer/errors.py`
+- [X] T009 [P] Add atomic backup and lock-detection helpers in `src/gnucash_importer/import_write.py`
 - [ ] T010 [P] Add masked account/online-id formatting helpers in `src/gnucash_importer/summary.py`
-- [ ] T011 Extend the CLI parser with `import` and `reconcile` subcommands in `src/gnucash_importer/cli.py`
+- [X] T011 Extend the CLI parser with `import` and `reconcile` subcommands in `src/gnucash_importer/cli.py`
 - [ ] T012 Add shared synthetic book and split test helpers in `tests/conftest.py`
 
 **Checkpoint**: Foundation ready; all user stories can proceed independently.
@@ -32,12 +32,12 @@
 
 **Independent Test**: Synthetic round-trip tests prove one balanced transaction adds no unrelated data and GnuCash Check & Repair-style invariants pass.
 
-- [ ] T013 [P] [US1] Test fork/patched gnewcash loading plain books with lots in `tests/test_book.py`
-- [ ] T014 [P] [US1] Test fork/patched gnewcash loading gzip books with lots in `tests/test_book.py`
-- [ ] T015 [P] [US1] Test one balanced transaction round trip in `tests/test_import_write.py`
-- [ ] T016 [P] [US1] Test that lots, prices and scheduled transactions survive round trips in `tests/test_import_write.py`
-- [ ] T017 [US1] Implement a prototype writer for a single balanced transaction in `src/gnucash_importer/import_write.py`
-- [ ] T018 [US1] Record the selected dependency and round-trip decision in `specs/002-mvp-import-reconcile/research.md`
+- [ ] T013 [P] [US1] Test fork/patched gnewcash loading plain books with lots in `tests/test_book.py` (blocked: no fork/patch exists yet — see T002/T018)
+- [ ] T014 [P] [US1] Test fork/patched gnewcash loading gzip books with lots in `tests/test_book.py` (blocked: no fork/patch exists yet — see T002/T018)
+- [X] T015 [P] [US1] Test one balanced transaction round trip in `tests/test_import_write.py`
+- [X] T016 [P] [US1] Test that lots, prices and scheduled transactions survive round trips in `tests/test_import_write.py`
+- [X] T017 [US1] Implement a prototype writer for a single balanced transaction in `src/gnucash_importer/import_write.py`
+- [ ] T018 [US1] Record the selected dependency and round-trip decision in `specs/002-mvp-import-reconcile/research.md` (prototype evidence gathered; awaiting the user's gnewcash-vs-minimal-writer decision before recording it)
 
 **Checkpoint**: User Story 1 is independently validated for plain and gzip synthetic books.
 

@@ -9,6 +9,8 @@ import gzip
 import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import BinaryIO
 from xml.etree.ElementTree import Element, ParseError
@@ -17,7 +19,7 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import iterparse
 
 from gnucash_importer.errors import BookError, Problem
-from gnucash_importer.models import BookAccount
+from gnucash_importer.models import BookAccount, ExistingSplit, ExistingTransaction
 
 GZIP_MAGIC = b"\x1f\x8b"
 
@@ -28,6 +30,9 @@ _GNC = "{http://www.gnucash.org/XML/gnc}"  # NOSONAR python:S5332
 _NAMESPACES = {
     "act": "http://www.gnucash.org/XML/act",  # NOSONAR python:S5332
     "slot": "http://www.gnucash.org/XML/slot",  # NOSONAR python:S5332
+    "trn": "http://www.gnucash.org/XML/trn",  # NOSONAR python:S5332
+    "ts": "http://www.gnucash.org/XML/ts",  # NOSONAR python:S5332
+    "split": "http://www.gnucash.org/XML/split",  # NOSONAR python:S5332
 }
 _ROOT_TAG = "gnc-v2"
 _ACCOUNT_TAG = f"{_GNC}account"
@@ -99,6 +104,109 @@ def load_book_accounts(path: Path) -> BookAccounts:
     except (ParseError, DefusedXmlException, EOFError, gzip.BadGzipFile, zlib.error) as exc:
         raise _book_error(path, f"not a GnuCash XML book ({exc.__class__.__name__})") from exc
     return BookAccounts(by_guid=_book_accounts(raw), csv_account_map=_csv_map(raw, path))
+
+
+def load_existing_transactions(path: Path) -> tuple[ExistingTransaction, ...]:
+    """Read existing transactions and splits from a GnuCash XML book."""
+    try:
+        with path.open("rb") as handle:
+            compressed = handle.read(len(GZIP_MAGIC)) == GZIP_MAGIC
+            handle.seek(0)
+            if compressed:
+                with gzip.GzipFile(fileobj=handle, mode="rb") as unzipped:
+                    return _read_transactions(unzipped, path)
+            return _read_transactions(handle, path)
+    except (ParseError, DefusedXmlException, EOFError, gzip.BadGzipFile, zlib.error) as exc:
+        raise _book_error(path, f"not a GnuCash XML book ({exc.__class__.__name__})") from exc
+
+
+def _read_transactions(
+    stream: BinaryIO | gzip.GzipFile, path: Path
+) -> tuple[ExistingTransaction, ...]:
+    """Read every real transaction, stopping before scheduled-transaction templates.
+
+    A template transaction nested inside `<gnc:template-transactions>` is itself a
+    `<gnc:transaction>` element, so its own "end" event fires before the surrounding
+    `<gnc:template-transactions>` element's "end" event does. Breaking there would already
+    be too late; this breaks on the template section's *start* instead, the same stop point
+    `_read_accounts` uses for its own accounts.
+    """
+    transactions: list[ExistingTransaction] = []
+    for event, element in iterparse(stream, events=("start", "end")):
+        if event == "start":
+            if element.tag == f"{_GNC}template-transactions":
+                break
+            continue
+        if element.tag == f"{_GNC}transaction":
+            transaction = _parse_transaction(element)
+            if transaction is not None:
+                transactions.append(transaction)
+            element.clear()
+    return tuple(transactions)
+
+
+def _parse_transaction(element: Element) -> ExistingTransaction | None:
+    guid = element.findtext("trn:id", default="", namespaces=_NAMESPACES).strip()
+    date_text = element.findtext(
+        "trn:date-posted/ts:date", default="", namespaces=_NAMESPACES
+    ).strip()
+    if not guid or len(date_text) < 10:
+        return None
+    transaction_date = date.fromisoformat(date_text[:10])
+    description = element.findtext("trn:description", default="", namespaces=_NAMESPACES).strip()
+    splits: list[ExistingSplit] = []
+    for split in element.findall("trn:splits/trn:split", _NAMESPACES):
+        parsed = _parse_split(split)
+        if parsed is not None:
+            splits.append(parsed)
+    return ExistingTransaction(
+        guid=guid,
+        date=transaction_date,
+        description=description,
+        splits=tuple(splits),
+    )
+
+
+def _parse_split(element: Element) -> ExistingSplit | None:
+    guid = element.findtext("split:id", default="", namespaces=_NAMESPACES).strip()
+    account_guid = element.findtext("split:account", default="", namespaces=_NAMESPACES).strip()
+    value = element.findtext("split:value", default="", namespaces=_NAMESPACES).strip()
+    if not guid or not account_guid or not value:
+        return None
+    state = (
+        element.findtext("split:reconcile-state", default="n", namespaces=_NAMESPACES).strip()
+        or "n"
+    )
+    reconciled_text = element.findtext(
+        "split:reconcile-date/ts:date", default="", namespaces=_NAMESPACES
+    ).strip()
+    reconciled_date = (
+        date.fromisoformat(reconciled_text[:10]) if len(reconciled_text) >= 10 else None
+    )
+    return ExistingSplit(
+        guid=guid,
+        account_guid=account_guid,
+        amount=_fraction(value),
+        reconciled_state=state,
+        reconciled_date=reconciled_date,
+        online_id=_split_online_id(element),
+    )
+
+
+def _split_online_id(element: Element) -> str | None:
+    for slot in element.findall("split:slots/slot", _NAMESPACES):
+        key = slot.findtext("slot:key", default="", namespaces=_NAMESPACES).strip()
+        if key == "online_id":
+            value = slot.findtext("slot:value", default="", namespaces=_NAMESPACES).strip()
+            return value or None
+    return None
+
+
+def _fraction(value: str) -> Decimal:
+    numerator, _, denominator = value.partition("/")
+    if denominator:
+        return Decimal(numerator) / Decimal(denominator)
+    return Decimal(numerator)
 
 
 def _read_accounts(stream: BinaryIO | gzip.GzipFile, path: Path) -> dict[str, _RawAccount]:

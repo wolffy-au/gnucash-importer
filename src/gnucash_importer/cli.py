@@ -57,6 +57,32 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="FULL:ACCOUNT:NAME",
         help="GnuCash account for a format with no account column",
     )
+    import_command = commands.add_parser(
+        "import",
+        help="preview or apply new transactions",
+        description="Preview duplicate and balance checks, and optionally write new transactions.",
+    )
+    import_command.add_argument("exports", nargs="+", type=Path, metavar="EXPORT")
+    import_command.add_argument("--book", required=True, type=Path)
+    import_command.add_argument("--formats", type=Path)
+    import_command.add_argument("--format", dest="format_name", metavar="NAME")
+    import_command.add_argument(ACCOUNT_OPTION, dest="account", metavar="FULL:ACCOUNT:NAME")
+    import_command.add_argument("--apply", action="store_true", help="write the import")
+    import_command.add_argument(
+        "--accept-possible-duplicates",
+        action="store_true",
+        help="allow explicitly accepted possible duplicates to be included",
+    )
+    reconcile = commands.add_parser(
+        "reconcile",
+        help="preview or apply reconciled-state updates",
+    )
+    reconcile.add_argument("exports", nargs="+", type=Path, metavar="EXPORT")
+    reconcile.add_argument("--book", required=True, type=Path)
+    reconcile.add_argument("--formats", type=Path)
+    reconcile.add_argument("--format", dest="format_name", metavar="NAME")
+    reconcile.add_argument(ACCOUNT_OPTION, dest="account", metavar="FULL:ACCOUNT:NAME")
+    reconcile.add_argument("--apply", action="store_true", help="mark matched imported splits")
     return parser
 
 

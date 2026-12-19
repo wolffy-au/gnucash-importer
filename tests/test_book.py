@@ -56,21 +56,21 @@ def test_csv_account_map_maps_keys_to_guids(book_path: Path) -> None:
 
 def test_reading_stops_at_the_first_transaction(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
-    assert len(accounts.by_guid) == 9  # every account but the root; no template accounts
+    assert len(accounts.by_guid) == 10  # every account but the root; no template accounts
 
 
 def test_reading_stops_at_templates_when_there_are_no_transactions(tmp_path: Path) -> None:
     text = pb.book_xml().replace(pb._TRANSACTION, "")
     path = tmp_path / "no-transactions.gnucash"
     path.write_text(text, encoding="utf-8")
-    assert len(load_book_accounts(path).by_guid) == 9
+    assert len(load_book_accounts(path).by_guid) == 10
 
 
 def test_a_book_with_only_accounts_is_read_to_the_end(tmp_path: Path) -> None:
     text = pb.book_xml().replace(pb._TRANSACTION, "").replace(pb._TEMPLATES, "")
     path = tmp_path / "accounts-only.gnucash"
     path.write_text(text, encoding="utf-8")
-    assert len(load_book_accounts(path).by_guid) == 9
+    assert len(load_book_accounts(path).by_guid) == 10
 
 
 def test_the_book_file_is_unchanged(book_path: Path) -> None:

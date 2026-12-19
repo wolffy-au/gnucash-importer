@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from enum import StrEnum
 from pathlib import Path
 
 
@@ -35,3 +36,79 @@ class ImportedTransaction:
     format_name: str
     source_file: Path
     source_line: int
+
+
+@dataclass(frozen=True, slots=True)
+class ExistingSplit:
+    """One split read from a GnuCash book."""
+
+    guid: str
+    account_guid: str
+    amount: Decimal
+    reconciled_state: str
+    reconciled_date: date | None
+    online_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class ExistingTransaction:
+    """One transaction read from a GnuCash book."""
+
+    guid: str
+    date: date
+    description: str
+    splits: tuple[ExistingSplit, ...]
+
+
+class DuplicateClassification(StrEnum):
+    """Whether an incoming row is new, duplicate or possible duplicate."""
+
+    NEW = "NEW"
+    DUPLICATE = "DUPLICATE"
+    POSSIBLE_DUPLICATE = "POSSIBLE_DUPLICATE"
+
+
+@dataclass(frozen=True, slots=True)
+class DuplicateResult:
+    """Count-aware result for one incoming transaction."""
+
+    classification: DuplicateClassification
+    incoming: ImportedTransaction
+    matched_splits: tuple[ExistingSplit, ...] = ()
+    reason: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class ReconciliationResult:
+    """Opening and closing reconciliation for one account."""
+
+    account: BookAccount
+    opening_book: Decimal
+    opening_bank: Decimal | None
+    closing_book: Decimal
+    closing_bank: Decimal | None
+    difference: Decimal | None
+    preexisting_difference: Decimal | None
+    introduced_difference: Decimal | None
+    status: str
+
+
+@dataclass(frozen=True, slots=True)
+class ImportBatch:
+    """The source and target set of one import attempt."""
+
+    exports: tuple[Path, ...]
+    new_rows: tuple[ImportedTransaction, ...]
+    accepted_possible_duplicates: tuple[ImportedTransaction, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class WriteDecision:
+    """Evidence for the selected GnuCash write implementation."""
+
+    implementation: str
+    plain_round_trip: bool
+    gzip_round_trip: bool
+    unrelated_data_changed: bool
+    gnucash_check_repair: bool
+    dependency_state: str

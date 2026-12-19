@@ -1,11 +1,13 @@
-"""Write a small synthetic GnuCash XML book for the parser tests.
+"""Write a small synthetic GnuCash XML book for the parser and import-write tests.
 
 `.gnucash` files are git-ignored, so the tests generate this book into a temporary folder.
 All names, codes and account numbers are invented. The book covers what the parser has to
 cope with in real books: account codes with separators, a code that omits leading digits,
 two codes that both suffix-match one number, GnuCash's CSV account map (including a stale
 entry), a placeholder account with a code, and an account holding lots (whose `<lot:id>`
-must not be mistaken for the account's id).
+must not be mistaken for the account's id). It also covers what issue #11's write-path proof
+needs: a price in the pricedb, and a scheduled transaction with its own template account and
+template transaction (002-mvp-import-reconcile, FR-025).
 
 Run directly to write the book to a path: `python tests/fixtures/parser_book.py OUT`.
 """
@@ -26,6 +28,13 @@ HOME_LOAN_GUID = "00000000000000000000000000000009"
 SHARES_GUID = "0000000000000000000000000000000a"
 LOT_GUID = "0000000000000000000000000000000b"
 DELETED_GUID = "0000000000000000000000000000dead"
+IMBALANCE_GUID = "0000000000000000000000000000000c"
+TEMPLATE_ROOT_GUID = "000000000000000000000000000000d0"
+TEMPLATE_ACCOUNT_GUID = "000000000000000000000000000000d1"
+TEMPLATE_TRANSACTION_GUID = "000000000000000000000000000000d2"
+TEMPLATE_SPLIT_GUID = "000000000000000000000000000000d3"
+SCHEDXACTION_GUID = "000000000000000000000000000000d4"
+PRICE_GUID = "000000000000000000000000000000d5"
 
 # Export account numbers (invented) and how each resolves against this book.
 EVERYDAY_NUMBER = "000111222333"  # digits equal Everyday's code "000-111 222333"
@@ -43,8 +52,11 @@ _HEADER = """<?xml version="1.0" encoding="utf-8" ?>
      xmlns:book="http://www.gnucash.org/XML/book"
      xmlns:cd="http://www.gnucash.org/XML/cd"
      xmlns:cmdty="http://www.gnucash.org/XML/cmdty"
+     xmlns:price="http://www.gnucash.org/XML/price"
      xmlns:slot="http://www.gnucash.org/XML/slot"
      xmlns:split="http://www.gnucash.org/XML/split"
+     xmlns:sx="http://www.gnucash.org/XML/sx"
+     xmlns:recurrence="http://www.gnucash.org/XML/recurrence"
      xmlns:trn="http://www.gnucash.org/XML/trn"
      xmlns:ts="http://www.gnucash.org/XML/ts"
      xmlns:lot="http://www.gnucash.org/XML/lot">
@@ -52,12 +64,36 @@ _HEADER = """<?xml version="1.0" encoding="utf-8" ?>
 <gnc:book version="2.0.0">
 <book:id type="guid">000000000000000000000000000000b0</book:id>
 <gnc:count-data cd:type="commodity">1</gnc:count-data>
-<gnc:count-data cd:type="account">10</gnc:count-data>
+<gnc:count-data cd:type="account">11</gnc:count-data>
 <gnc:count-data cd:type="transaction">1</gnc:count-data>
+<gnc:count-data cd:type="schedxaction">1</gnc:count-data>
 <gnc:commodity version="2.0.0">
   <cmdty:space>CURRENCY</cmdty:space>
   <cmdty:id>AUD</cmdty:id>
 </gnc:commodity>
+"""
+
+# One exchange-rate price, as GnuCash's pricedb holds for every currency pair it has
+# ever quoted. The round trip must leave it untouched.
+_PRICEDB = f"""<gnc:pricedb version="1">
+  <price>
+    <price:id type="guid">{PRICE_GUID}</price:id>
+    <price:commodity>
+      <cmdty:space>CURRENCY</cmdty:space>
+      <cmdty:id>AUD</cmdty:id>
+    </price:commodity>
+    <price:currency>
+      <cmdty:space>CURRENCY</cmdty:space>
+      <cmdty:id>USD</cmdty:id>
+    </price:currency>
+    <price:time>
+      <ts:date>2026-11-01 00:00:00 +0000</ts:date>
+    </price:time>
+    <price:source>user:price-editor</price:source>
+    <price:type>last</price:type>
+    <price:value>65/100</price:value>
+  </price>
+</gnc:pricedb>
 """
 
 _TRANSACTION = f"""<gnc:transaction version="2.0.0">
@@ -81,14 +117,76 @@ _TRANSACTION = f"""<gnc:transaction version="2.0.0">
 </gnc:transaction>
 """
 
-# A template account after the transactions, as GnuCash writes scheduled-transaction
-# templates. The reader must stop before it.
-_TEMPLATES = """<gnc:template-transactions>
+# A scheduled transaction referencing a template account/transaction, as real GnuCash books
+# hold them. The reader must ignore it (it precedes the stop tag, but is not itself an
+# <gnc:account>), and the round trip must leave it byte-for-byte unchanged.
+_SCHEDXACTIONS = f"""<gnc:schedxaction version="2.0.0">
+  <sx:id type="guid">{SCHEDXACTION_GUID}</sx:id>
+  <sx:name>Rent</sx:name>
+  <sx:enabled>y</sx:enabled>
+  <sx:autoCreate>n</sx:autoCreate>
+  <sx:autoCreateNotify>n</sx:autoCreateNotify>
+  <sx:advanceCreateDays>0</sx:advanceCreateDays>
+  <sx:advanceRemindDays>0</sx:advanceRemindDays>
+  <sx:instanceCount>0</sx:instanceCount>
+  <sx:start>
+    <gdate>2026-11-01</gdate>
+  </sx:start>
+  <sx:templ-acct type="guid">{TEMPLATE_ACCOUNT_GUID}</sx:templ-acct>
+  <sx:schedule>
+    <gnc:recurrence version="1.0.0">
+      <recurrence:mult>1</recurrence:mult>
+      <recurrence:period_type>month</recurrence:period_type>
+      <recurrence:start>
+        <gdate>2026-11-01</gdate>
+      </recurrence:start>
+    </gnc:recurrence>
+  </sx:schedule>
+</gnc:schedxaction>
+"""
+
+# A template account and template transaction after the transactions, as GnuCash writes
+# scheduled-transaction templates. The reader must stop before it.
+_TEMPLATES = f"""<gnc:template-transactions>
 <gnc:account version="2.0.0">
   <act:name>Template Root</act:name>
-  <act:id type="guid">000000000000000000000000000000d0</act:id>
+  <act:id type="guid">{TEMPLATE_ROOT_GUID}</act:id>
   <act:type>ROOT</act:type>
 </gnc:account>
+<gnc:account version="2.0.0">
+  <act:name>Rent</act:name>
+  <act:id type="guid">{TEMPLATE_ACCOUNT_GUID}</act:id>
+  <act:type>BANK</act:type>
+  <act:commodity>
+    <cmdty:space>CURRENCY</cmdty:space>
+    <cmdty:id>AUD</cmdty:id>
+  </act:commodity>
+  <act:commodity-scu>100</act:commodity-scu>
+  <act:parent type="guid">{TEMPLATE_ROOT_GUID}</act:parent>
+</gnc:account>
+<gnc:transaction version="2.0.0">
+  <trn:id type="guid">{TEMPLATE_TRANSACTION_GUID}</trn:id>
+  <trn:currency>
+    <cmdty:space>CURRENCY</cmdty:space>
+    <cmdty:id>AUD</cmdty:id>
+  </trn:currency>
+  <trn:description>Rent</trn:description>
+  <trn:slots>
+    <slot>
+      <slot:key>sched-xaction</slot:key>
+      <slot:value type="frame"/>
+    </slot>
+  </trn:slots>
+  <trn:splits>
+    <trn:split>
+      <split:id type="guid">{TEMPLATE_SPLIT_GUID}</split:id>
+      <split:reconcile-state>n</split:reconcile-state>
+      <split:value>0/100</split:value>
+      <split:quantity>0/100</split:quantity>
+      <split:account type="guid">{TEMPLATE_ACCOUNT_GUID}</split:account>
+    </trn:split>
+  </trn:splits>
+</gnc:transaction>
 </gnc:template-transactions>
 """
 
@@ -222,8 +320,17 @@ def book_xml() -> str:
             LIABILITIES_GUID,
             slots=_csv_map({HOME_LOAN_NUMBER: HOME_LOAN_GUID, STALE_NUMBER: DELETED_GUID}),
         ),
+        _account("Imbalance-AUD", IMBALANCE_GUID, "BANK", ROOT_GUID),
     ]
-    return _HEADER + "".join(accounts) + _TRANSACTION + _TEMPLATES + _FOOTER
+    return (
+        _HEADER
+        + _PRICEDB
+        + "".join(accounts)
+        + _TRANSACTION
+        + _SCHEDXACTIONS
+        + _TEMPLATES
+        + _FOOTER
+    )
 
 
 def write_book(path: Path, *, gzip: bool) -> Path:
