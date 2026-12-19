@@ -16,7 +16,15 @@ from fixtures import parser_book as pb
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.duplicate import detect_duplicates
 from gnucash_importer.errors import UsageError
-from gnucash_importer.import_write import apply_batch, apply_import, backup_book
+from gnucash_importer.import_write import (
+    DEFAULT_CURRENCY,
+    _book_currency,
+    _fraction,
+    apply_batch,
+    apply_import,
+    backup_book,
+    find_imbalance_guid,
+)
 from gnucash_importer.models import BookAccount, DuplicateClassification, ImportedTransaction
 
 EVERYDAY = BookAccount(
@@ -294,3 +302,84 @@ def test_apply_batch_then_rerun_detects_the_same_row_as_duplicate(tmp_path: Path
 
     assert len(results) == 1
     assert results[0].classification == DuplicateClassification.DUPLICATE
+
+
+def test_find_imbalance_guid_missing_account_raises_usage_error(tmp_path: Path) -> None:
+    text = pb.book_xml().replace(
+        "<act:name>Imbalance-AUD</act:name>", "<act:name>Other-AUD</act:name>"
+    )
+    path = tmp_path / "no-imbalance.gnucash"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(UsageError, match="no GnuCash Imbalance account found"):
+        find_imbalance_guid(path)
+
+
+def test_book_currency_falls_back_when_no_transactions_exist() -> None:
+    assert _book_currency("<gnc-v2><gnc:book/></gnc-v2>") == DEFAULT_CURRENCY
+
+
+def test_apply_import_refuses_non_gnucash_text_and_leaves_it_untouched(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "book.gnucash"
+    text = (
+        "<gnc-v2><gnc:account><act:name>Imbalance-AUD</act:name>"
+        '<act:id type="guid">synthetic-imbalance</act:id></gnc:account>'
+    )
+    path.write_text(text, encoding="utf-8")
+    before = path.read_bytes()
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+
+    with pytest.raises(UsageError, match="not a GnuCash XML book"):
+        apply_import(path, (row,))
+
+    assert path.read_bytes() == before
+    assert not Path(f"{path}.bak1").exists()
+
+
+def test_apply_import_without_transaction_count_data_still_writes(
+    tmp_path: Path,
+) -> None:
+    text = pb.book_xml().replace(
+        '<gnc:count-data cd:type="transaction">1</gnc:count-data>\n',
+        "",
+    )
+    path = tmp_path / "book-no-count.gnucash"
+    path.write_text(text, encoding="utf-8")
+    before = path.read_bytes()
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+
+    backup, data = apply_import(path, (row,))
+
+    assert backup.exists()
+    assert data == path.read_bytes()
+    assert path.read_bytes() != before
+    assert '<gnc:count-data cd:type="transaction">' not in _read_text(path)
+    assert len(load_existing_transactions(path)) == 2
+
+
+def test_fraction_amount_with_more_than_two_decimal_places(tmp_path: Path) -> None:
+    assert _fraction(Decimal("-12.345")) == "-12345000/1000000"
+
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+    row = ImportedTransaction(
+        account=row.account,
+        last4=row.last4,
+        date=row.date,
+        amount=Decimal("-12.345"),
+        narrative=row.narrative,
+        bank_category=row.bank_category,
+        bank_id=row.bank_id,
+        balance_after=row.balance_after,
+        format_name=row.format_name,
+        source_file=row.source_file,
+        source_line=row.source_line,
+    )
+
+    apply_import(path, (row,))
+
+    text = _read_text(path)
+    assert "<split:value>-12345000/1000000</split:value>" in text
+    assert "<split:value>12345000/1000000</split:value>" in text

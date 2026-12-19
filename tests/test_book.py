@@ -1,11 +1,19 @@
 import gzip
 import hashlib
+from decimal import Decimal
 from pathlib import Path
+from xml.etree.ElementTree import Element, SubElement
 
 import pytest
 
 from fixtures import parser_book as pb
-from gnucash_importer.book import BookAccounts, load_book_accounts
+from gnucash_importer.book import (
+    BookAccounts,
+    _fraction,
+    _parse_split,
+    _parse_transaction,
+    load_book_accounts,
+)
 from gnucash_importer.errors import BookError
 
 
@@ -146,3 +154,36 @@ def test_a_parent_cycle_does_not_loop_forever(tmp_path: Path) -> None:
         pb.book_xml().replace(pb._TRANSACTION, cyclic + pb._TRANSACTION), encoding="utf-8"
     )
     assert load_book_accounts(path).by_guid[loop_guid].full_name == "Loop"
+
+
+def test_fraction_accepts_bare_integer_split_value() -> None:
+    assert _fraction("123") == Decimal("123")
+
+
+@pytest.mark.parametrize(
+    "missing",
+    ["id", "date"],
+)
+def test_parse_transaction_returns_none_for_missing_id_or_short_date(missing: str) -> None:
+    element = Element("{http://www.gnucash.org/XML/gnc}transaction")
+    if missing != "id":
+        SubElement(element, "{http://www.gnucash.org/XML/trn}id").text = "transaction-id"
+    date_element = SubElement(element, "{http://www.gnucash.org/XML/trn}date-posted")
+    SubElement(date_element, "{http://www.gnucash.org/XML/ts}date").text = (
+        "2026-11-01" if missing != "date" else "2026"
+    )
+
+    assert _parse_transaction(element) is None
+
+
+@pytest.mark.parametrize("missing", ["id", "account", "value"])
+def test_parse_split_returns_none_for_missing_required_field(missing: str) -> None:
+    element = Element("{http://www.gnucash.org/XML/trn}split")
+    if missing != "id":
+        SubElement(element, "{http://www.gnucash.org/XML/split}id").text = "split-id"
+    if missing != "account":
+        SubElement(element, "{http://www.gnucash.org/XML/split}account").text = "account-id"
+    if missing != "value":
+        SubElement(element, "{http://www.gnucash.org/XML/split}value").text = "100/100"
+
+    assert _parse_split(element) is None
