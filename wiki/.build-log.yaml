@@ -1,0 +1,129 @@
+generated: '2026-12-19'
+generator: github-copilot-cli
+topics:
+  overview:
+    title: Project Overview
+    page: wiki/overview.md
+    built: '2026-12-19'
+    sources:
+      files:
+        README.md:
+          sha256: 1296cc5521493ff7fe8fe0f17c6150910da8ca88621bb385f65256f5992174db
+          lines: 92
+        SECURITY.md:
+          sha256: 2fdc72562c21e0eb60bd9d1ad1d15e9b223b3f0991979c55976085e6886a63bf
+          lines: 58
+      urls: {}
+  architecture:
+    title: Architecture & Technical Design
+    page: wiki/architecture.md
+    built: '2026-12-19'
+    sources:
+      files:
+        AGENTS.md:
+          sha256: 6614895682ffec66810e1530bb04f28fc6ac596dc845393f3e37d8decb460f8f
+          lines: 95
+        specs/TECHNICAL.md:
+          sha256: 10e8329fb1d246d3e754c78eb0cb8dce3ec99b1ad77fa17dd5e14f61549dc390
+          lines: 149
+        src/gnucash_importer/__init__.py:
+          sha256: d4833a2e77640001a160c89517cf5df971b49e4b188204446ee9e0b390c0b577
+          lines: 1
+        src/gnucash_importer/book.py:
+          sha256: 33c782569684cc68ea719356a2b100ac6a91e491e12184f12eb944e5f057b071
+          lines: 192
+        src/gnucash_importer/cli.py:
+          sha256: f945f71c392893a24b482354d0c5eb38c83bf4b405d15f5580311720f175f0d7
+          lines: 254
+        src/gnucash_importer/errors.py:
+          sha256: 0234192e09ecdb883e7e3b8b773ce740f5e4a0243969bd4a097cbf69634b0e6e
+          lines: 68
+        src/gnucash_importer/mapping.py:
+          sha256: 93ce60168c2925e6c7d79c6d4c8990c6072710cc76ed242f28fc2311b0732322
+          lines: 108
+        src/gnucash_importer/models.py:
+          sha256: 218d138651b4e481445c48fbda88535cdef19d5f04da5fdd250811c67c000c09
+          lines: 37
+        src/gnucash_importer/parsers/__init__.py:
+          sha256: eead263ae6ee215613c991604594a9e7d808e8ce46c86d510ed302f7cb05f7c8
+          lines: 1
+        src/gnucash_importer/parsers/csv_export.py:
+          sha256: fd24cfbfd22ac49c426b3d9b8bf0eec9d542c3d88f036bbe9bc3664f05a4aae8
+          lines: 219
+        src/gnucash_importer/parsers/formats.py:
+          sha256: ac505637d34fbe4a91e76c64f191d54b5eaee5ae5ee01bff0e86a270ffe16c5f
+          lines: 357
+        src/gnucash_importer/summary.py:
+          sha256: 8e8c834d404f8f62b32f6558e369b45e2bad5c21b448354f331606992d8c93d7
+          lines: 238
+      urls: {}
+  development-workflow:
+    title: Development Workflow
+    page: wiki/development-workflow.md
+    built: '2026-12-19'
+    sources:
+      files:
+        .specify/memory/constitution.md:
+          sha256: d1ce46fd9a17be2fdc7792e3e64e3b7ef65c6152552af059c8a79a543e4d4239
+          lines: 98
+        AGENTS.md:
+          sha256: 6614895682ffec66810e1530bb04f28fc6ac596dc845393f3e37d8decb460f8f
+          lines: 95
+        scripts/pre_commit_checks.sh:
+          sha256: 640146860f1d36a4ede587736c3ec57f6f93c4b4467f9b8d9102d066ed94aa48
+          lines: 46
+        scripts/pre_push_checks.sh:
+          sha256: 00d1f354736fd3cb3c019f48d7f55df0c47c6d1722df4f6fcb7ff59282c55110
+          lines: 48
+      urls: {}
+  release-process:
+    title: Release Process
+    page: wiki/release-process.md
+    built: '2026-12-19'
+    sources:
+      files:
+        CHANGELOG.md:
+          sha256: 5c07eb13b7ca77e725bb311dcfdc43414d7fedf235b69a95b06011aecd8e7007
+          lines: 14
+        RELEASE.md:
+          sha256: 2b772e09e2d945fe078cfc6128ccc833e38842d39644ee38dca899d75c2dc7e5
+          lines: 141
+      urls: {}
+  feature-bank-csv-parser:
+    title: 'Feature: Bank CSV Parser (001)'
+    page: wiki/feature-bank-csv-parser.md
+    built: '2026-12-19'
+    sources:
+      files:
+        specs/001-bank-csv-parser/data-model.md:
+          sha256: a637ad06b47c8dee86ee26690d9334b5d719f45b8e9e44848a18d14e89136e6f
+          lines: 139
+        specs/001-bank-csv-parser/plan.md:
+          sha256: 0892ec25451dcba7a10d89e843048579da6083a910da082bb0960167a09c1633
+          lines: 175
+        specs/001-bank-csv-parser/quickstart.md:
+          sha256: fd4721d0b4d8d26a1fe271202cf90293688af265f18fdaa335e1e098a64766e8
+          lines: 90
+        specs/001-bank-csv-parser/research.md:
+          sha256: 76bc01880c5139e4ddec7a9a74adc29bca2019b77a86d15782b7d6af64ba7d12
+          lines: 105
+        specs/001-bank-csv-parser/spec.md:
+          sha256: a878b72b27a6c9d4677a61166933656c9170bcbb4d6c7ca16c5e213db7d2393a
+          lines: 409
+        specs/001-bank-csv-parser/tasks.md:
+          sha256: b71c43516724b5c89c5503bb5306242428c96dfe0cffc90e2ac9de1b617ce91f
+          lines: 287
+      urls: {}
+  agents-and-skills:
+    title: Agents & Skills Catalog
+    page: wiki/agents-and-skills.md
+    built: '2026-12-19'
+    sources:
+      files:
+        .claude/agents/README.md:
+          sha256: c457e2fbc4ccb301e17891931ce300a49341b490c019f6d219235954e9e70b04
+          lines: 47
+        .claude/skills/README.md:
+          sha256: 00a9fdb41166d6298e58ef3f73fe52784ccbc9944592aeb2795c38acef4f5791
+          lines: 86
+      urls: {}

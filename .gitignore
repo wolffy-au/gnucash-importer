@@ -33,3 +33,4 @@ rules.json
 !/.specify/extensions.yml
 !/.specify/extensions/
 !/.specify/workflows/
+index.sqlite
