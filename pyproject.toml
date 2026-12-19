@@ -58,7 +58,7 @@ show_error_codes = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=gnucash_importer --cov-branch --cov-report=term-missing"
+addopts = "--cov=gnucash_importer --cov-branch --cov-report=term-missing --cov-report=xml:coverage.xml"
 
 [tool.commitizen]
 name = "cz_conventional_commits"
