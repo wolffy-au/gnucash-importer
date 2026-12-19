@@ -1,0 +1,41 @@
+@startuml package-modules
+title Package diagram - source and test package boundaries
+skinparam packageStyle rectangle
+
+package "src.gnucash_importer" as App {
+  package "parsers" as AppParsers {
+  }
+  class cli
+  class book
+  class models
+  class errors
+  class duplicate
+  class reconcile
+  class import_write
+  class summary
+  class mapping
+}
+
+package "tests" as Tests {
+  class test_duplicate
+  class test_reconcile
+  class test_import_write
+  class test_book
+  package "fixtures" as Fixtures {
+  }
+}
+
+package "external" as External {
+  class "gnewcash (forked/patched)" as GnewCash
+  class defusedxml
+  class "stdlib decimal/datetime" as Stdlib
+}
+
+App ..> External : depends on
+Tests ..> App : exercises
+Tests ..> Fixtures : uses synthetic data
+import_write ..> GnewCash
+book ..> defusedxml
+duplicate ..> Stdlib
+reconcile ..> Stdlib
+@enduml

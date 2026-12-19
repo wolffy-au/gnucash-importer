@@ -1,0 +1,39 @@
+@startuml component-modules
+title Component diagram - import and reconcile modules
+skinparam componentStyle rectangle
+
+package "gnucash_importer" {
+  [cli] as CLI
+  [book] as Book
+  [models] as Models
+  [errors] as Errors
+  [duplicate] as Duplicate
+  [reconcile] as Reconcile
+  [import_write] as ImportWrite
+  [summary] as Summary
+  [mapping] as Mapping
+  [parsers] as Parsers
+}
+
+component "patched/forked gnewcash" as GnewCash
+component "defusedxml" as DefusedXml
+
+CLI --> Parsers : parse export rows
+CLI --> Mapping : resolve accounts
+CLI --> Book : read existing splits/transactions
+CLI --> Duplicate : classify rows
+CLI --> Reconcile : compare balances
+CLI --> ImportWrite : preview / apply
+CLI --> Summary : masked output
+CLI --> Errors : exit codes
+
+Duplicate --> Models : DuplicateResult, IncomingRow
+Reconcile --> Models : ReconciliationResult
+ImportWrite --> Models : ImportBatch, WriteDecision
+Duplicate --> Book : ExistingSplit, ExistingTransaction
+Reconcile --> Book : ExistingSplit, ExistingTransaction
+
+Book --> DefusedXml : streaming read-only parse
+ImportWrite --> GnewCash : guarded write path
+ImportWrite --> Book : lock check, backup source
+@enduml

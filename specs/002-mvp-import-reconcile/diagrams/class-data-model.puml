@@ -1,0 +1,89 @@
+@startuml class-data-model
+title Design-level class diagram - data-model.md types
+hide methods
+skinparam classAttributeIconSize 0
+
+enum DuplicateClassification {
+  NEW
+  DUPLICATE
+  POSSIBLE_DUPLICATE
+}
+
+enum ReconciliationStatus {
+  AGREE
+  MISMATCH
+  UNAVAILABLE
+}
+
+class ExistingSplit {
+  guid : str
+  account_guid : str
+  amount : Decimal
+  reconciled_state : str
+  reconciled_date : date | None
+  online_id : str | None
+}
+
+class ExistingTransaction {
+  guid : str
+  date : date
+  description : str
+  splits : list[ExistingSplit]
+}
+
+class IncomingRow {
+  account : str
+  date : date
+  amount : Decimal
+  description : str
+  bank_id : str | None
+  source_file : str
+  source_line : int
+}
+
+class DuplicateResult {
+  classification : DuplicateClassification
+  incoming : IncomingRow
+  matched_splits : list[ExistingSplit]
+  reason : str
+}
+
+class ReconciliationResult {
+  account : str
+  opening_book : Decimal
+  opening_bank : Decimal
+  closing_book : Decimal
+  closing_bank : Decimal
+  difference : Decimal
+  preexisting_difference : Decimal | None
+  introduced_difference : Decimal | None
+  status : ReconciliationStatus
+}
+
+class ImportBatch {
+  exports : list[str]
+  new_rows : list[IncomingRow]
+  accepted_possible_duplicates : list[IncomingRow]
+  transactions : list[ExistingTransaction]
+  backup_path : str
+}
+
+class WriteDecision {
+  implementation : str
+  plain_round_trip : bool
+  gzip_round_trip : bool
+  unrelated_data_changed : bool
+  gnucash_check_repair : bool
+  dependency_state : str
+}
+
+ExistingTransaction "1" *-- "1..*" ExistingSplit : splits >
+IncomingRow "1" --> "1" DuplicateResult : classified as >
+DuplicateResult "1" --> "1" DuplicateClassification : classification >
+DuplicateResult "0..1" --> "0..*" ExistingSplit : matched_splits >
+ImportBatch "1" --> "0..*" IncomingRow : new_rows >
+ImportBatch "1" --> "0..*" IncomingRow : accepted_possible_duplicates >
+ImportBatch "1" --> "0..*" ExistingTransaction : transactions >
+ReconciliationResult "1" --> "1" ReconciliationStatus : status >
+WriteDecision "1" --> "0..1" ImportBatch : evidence for >
+@enduml
