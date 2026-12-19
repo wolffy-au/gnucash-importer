@@ -5,7 +5,6 @@ description = "Import bank CSV exports into a GnuCash book with AI-assisted cate
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "gnewcash>=1.4.0,<2.0.0",
     "defusedxml>=0.7.1,<0.8",
 ]
 
