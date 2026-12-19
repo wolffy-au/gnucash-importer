@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Opt-In Imbalance Adjustment on Reconciliation Mismatch
+# Specification Quality Checklist: Opt-In Split Correction for Identified Reconciliation Mismatches
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-12-19
@@ -31,6 +31,12 @@
 
 ## Notes
 
-- All clarifications were resolved during drafting (see spec.md's Clarifications section);
-  none required a user round-trip beyond the earlier AskUserQuestion exchange that set the
-  opt-in flag, flagging mechanism and process.
+- Six clarifications were resolved via `/speckit-clarify` (see spec.md's Clarifications
+  section): the opt-in flag vs default, the review-flagging mechanism, keeping this as a
+  separate spec from 002, scoping the mechanism to identified candidates only (not an
+  unexplained residual gap), resolving by correcting the existing split rather than writing a
+  standalone adjusting transaction, and authorizing every candidate with the one flag rather
+  than per-row acceptance. The mechanism changed substantially mid-session (from a
+  standalone-transaction design to an in-place split correction) once the user corrected the
+  GnuCash mechanics involved; the spec, diagrams and the constitution amendment (now v1.2.0)
+  were all rewritten to match.

@@ -1,0 +1,39 @@
+@startuml activity-corrected-apply
+title Apply with the opt-in split correction (FR-001..FR-011)
+start
+:Classify incoming rows: NEW, DUPLICATE,\nPOSSIBLE_DUPLICATE, or AMOUNT_MISMATCH (FR-001);
+if (Any AMOUNT_MISMATCH rows?) then (no)
+  :Proceed exactly as today\n(spec 002); <<#palegreen>>
+  stop
+else (yes)
+  if (--allow-imbalance-adjustment\ngiven?) then (no)
+    :Report candidates (FR-002);
+    if (Resulting account mismatch\nstill blocks apply?) then (yes)
+      :Refuse apply (no bytes changed),\nsame as spec 002 FR-011; <<#pink>>
+      stop
+    else (no)
+      :Proceed exactly as today; <<#palegreen>>
+      stop
+    endif
+  else (yes)
+    partition "Resolve every candidate (FR-003..FR-008)" {
+      :Back up the book;
+      repeat :For each AMOUNT_MISMATCH row\nwithout online_id on its matched split;
+        :Correct the matched split's\namount to the incoming row's\namount (FR-004a);
+        :Add one new split to that\ntransaction in Imbalance, keeping\nit balanced (FR-004b);
+        :Set its memo: needs review,\nold -> new amount (FR-005);
+        :Do not write the incoming row\nas a separate transaction (FR-004c);
+      repeat while (more candidates?) is (yes) not (no)
+      :Write accepted new rows\n(unrelated to corrections);
+      :Reconcile again (FR-011);
+      if (Still mismatched?) then (yes)
+        :Leave every write in place\n(corrections and new rows);
+        :Report mismatch and failure; <<#pink>>
+      else (no)
+        :Report success, naming every\ncorrected account, old and new\namount (FR-010); <<#palegreen>>
+      endif
+      stop
+    }
+  endif
+endif
+@enduml

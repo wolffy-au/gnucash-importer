@@ -1,0 +1,40 @@
+@startuml sequence-corrected-apply
+title Apply run with --allow-imbalance-adjustment (FR-001..FR-011)
+actor User
+participant "gnucash-importer CLI" as CLI
+participant "Duplicate detector" as Duplicate
+participant "Safe writer" as Writer
+participant "Reconciler" as Reconcile
+database "GnuCash book" as Book
+
+User -> CLI: import EXPORT --book BOOK\n--apply --allow-imbalance-adjustment
+CLI -> Duplicate: classify each row by split
+Duplicate --> CLI: NEW / DUPLICATE / POSSIBLE_DUPLICATE\n/ AMOUNT_MISMATCH (FR-001)
+alt no AMOUNT_MISMATCH rows
+  CLI -> Writer: back up and write accepted new rows
+  Writer --> Book: atomic replacement
+  CLI --> User: success (unchanged from spec 002)
+else one or more AMOUNT_MISMATCH rows
+  CLI -> Writer: back up the book
+  loop each AMOUNT_MISMATCH row, matched split has no online_id
+    CLI -> Writer: correct matched split's amount;\nadd one Imbalance split with\nreview-flagging memo (FR-004..FR-006)
+    Writer --> Book: atomic patch of that\ntransaction only
+  end
+  CLI -> Writer: write accepted new rows\n(unrelated to corrections)
+  Writer --> Book: atomic replacement
+  CLI -> Reconcile: reconcile again (FR-011)
+  Reconcile --> CLI: agreement or mismatch
+  alt still mismatched
+    CLI --> User: every write (corrections and new\nrows) remains; post-write mismatch;\nfailure
+  else agrees
+    CLI --> User: success; names every corrected\naccount, old and new amount\n(FR-009, FR-010)
+  end
+end
+note over Book, Writer
+  No existing transaction or split
+  is touched except the one amount
+  field named in FR-004a; every
+  other byte is unchanged, exactly
+  as spec 002 requires.
+end note
+@enduml

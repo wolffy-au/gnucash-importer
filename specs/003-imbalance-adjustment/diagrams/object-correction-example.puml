@@ -1,0 +1,44 @@
+@startuml object-correction-example
+title Worked example - one identified mismatch corrected (synthetic values)
+
+object "Existing split (before)" as before {
+  account = "W Example Choice"
+  amount = 5497.37
+  online_id = none
+  transaction = "DEPOSIT-SALARY ..."
+}
+object "Incoming row" as incoming {
+  account = "W Example Choice"
+  amount = 5500.43
+  narrative = "DEPOSIT-SALARY ..."
+  date = same date, within window
+}
+object "Duplicate result" as result {
+  classification = AMOUNT_MISMATCH
+  matched_split = before
+}
+object "Existing split (after)" as after {
+  account = "W Example Choice"
+  amount = 5500.43
+  online_id = none
+}
+object "New Imbalance split" as newsplit {
+  account = "Imbalance-AUD"
+  amount = -3.06
+  memo = "Import adjustment -\nneeds review: corrected\nfrom 5497.37 to 5500.43"
+}
+
+incoming --> result : date + description match,\namount differs (FR-001)
+before --> result : matched, no online_id (FR-006)
+result --> after : --allow-imbalance-adjustment\nrewrites amount (FR-004a)
+result --> newsplit : adds offsetting split to\nkeep transaction balanced\n(FR-004b, FR-005)
+note right of newsplit
+  Transaction splits still sum
+  to zero: the +3.06 change to
+  the existing split is offset
+  by this -3.06 new one. The
+  incoming row is not written
+  as a separate transaction
+  (FR-004c).
+end note
+@enduml

@@ -1,5 +1,5 @@
 @startuml class-domain
-title Conceptual model - opt-in imbalance adjustment entities
+title Conceptual model - opt-in split correction entities
 hide methods
 skinparam classAttributeIconSize 0
 
@@ -8,36 +8,43 @@ class "GnuCash account" as Account {
   full name
   placeholder
 }
-class "Reconciliation result" as ReconciliationResult {
-  opening book / bank
-  closing book / bank
-  preexisting difference
-  introduced difference
-  agree / mismatch / unavailable
+class "Existing split" as ExistingSplit {
+  guid
+  account guid
+  amount
+  online_id
 }
-class "Imbalance adjustment" as ImbalanceAdjustment {
-  mismatched account
-  Imbalance account
-  adjustment amount
-  review-flagging description
-  export final date
+class "Duplicate result" as DuplicateResult {
+  classification : includes AMOUNT_MISMATCH
+  incoming row
+  matched split
+}
+class "Amount correction" as AmountCorrection {
+  matched split : corrected in place
+  old amount
+  new amount
+  new Imbalance split
+  review-flagging memo
 }
 class "Import batch" as ImportBatch {
   source exports
   accepted new rows
-  adjusting transactions
+  corrections
   traceability
 }
 
-Account "1" --> "0..*" ReconciliationResult : reconciles >
-ReconciliationResult "1" --> "0..1" ImbalanceAdjustment : when mismatched and\n--allow-imbalance-adjustment >
-ImbalanceAdjustment "1" --> "1" Account : adjusts >
-ImbalanceAdjustment "0..*" --> "1" ImportBatch : traceable to >
-note right of ImbalanceAdjustment
-  Exactly one per still-mismatched
-  account per run (FR-003); never
-  for status UNAVAILABLE (FR-010);
-  never alters an existing
-  transaction (Principle VI).
+DuplicateResult "1" --> "0..1" ExistingSplit : matches >
+DuplicateResult "0..1" --> "1" AmountCorrection : when AMOUNT_MISMATCH\nand flag given >
+AmountCorrection "1" --> "1" ExistingSplit : rewrites amount of >
+AmountCorrection "1" --> "1" Account : new Imbalance\nsplit posted to >
+AmountCorrection "0..*" --> "1" ImportBatch : traceable to >
+ExistingSplit "1" --> "1" Account : belongs to >
+note right of AmountCorrection
+  Exactly one existing split
+  corrected, one new split
+  added, per AMOUNT_MISMATCH
+  row (FR-004); never a split
+  that already carries an
+  online_id (FR-006).
 end note
 @enduml
