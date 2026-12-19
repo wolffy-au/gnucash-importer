@@ -153,7 +153,7 @@ def _print_problems(label: str, message: str, problems: list[str]) -> None:
         print(f"  - {problem}", file=sys.stderr)
 
 
-def _check_one(label: str, message: str, scopes: frozenset[str], *, strict_wrap: bool) -> bool:
+def _check_one(label: str, message: str, scopes: set[str], *, strict_wrap: bool) -> bool:
     """Check one commit message; return whether it breaks the standard.
 
     `strict_wrap` folds body-wrap problems into the failure (``--message-file``, checked at
