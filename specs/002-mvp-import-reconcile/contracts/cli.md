@@ -45,3 +45,36 @@ The full values may be used only for internal matching.
 - `3`: invalid export, format or book content
 - `4`: reconciliation mismatch, pre-write or post-write (FR-011, FR-022). On a post-write
   mismatch the written transactions remain in the book; the run is still reported as failed.
+
+## New reconcile command
+
+```text
+gnucash-importer reconcile EXPORT [EXPORT ...]
+  --book BOOK
+  [--formats FILE]
+  [--format NAME]
+  [--account FULL:ACCOUNT:NAME]
+  [--apply]
+  [--accept-possible-duplicate SOURCE_FILE:LINE [--accept-possible-duplicate SOURCE_FILE:LINE ...]]
+```
+
+### Behavior
+
+- Takes the same export, book, format and account options as `import`, so it identifies the
+  same tool-imported splits the matching `import` run would have written.
+- Without `--apply`, preview which matched splits would be marked reconciled; no write action
+  (FR-023, FR-024).
+- `--apply` sets reconciled state `y` and the statement date only on matched splits this tool
+  imported (D-004, option B). It never amends reconciled state or date on existing hand-entered
+  splits, and never touches any split belonging to an unaccepted possible duplicate (FR-007).
+- Apply proceeds only when the account's reconciled balance agrees exactly with the bank closing
+  balance (FR-024); otherwise no split is marked and the run reports the mismatch.
+- `--accept-possible-duplicate` has the same per-row, source-file-and-line semantics as on
+  `import`: a possible duplicate's matched split is never marked reconciled unless accepted here.
+- GnuCash lock presence blocks apply with no book modification.
+
+### Exit codes
+
+Same as `import`: `0` on a successful preview or apply, `2` on usage or lock error, `3` on
+invalid export/format/book content, `4` when the account's reconciled balance disagrees with the
+bank closing balance.

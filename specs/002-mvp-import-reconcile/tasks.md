@@ -1,0 +1,154 @@
+# Tasks: MVP Import and Reconcile
+
+**Input**: Design documents from `/specs/002-mvp-import-reconcile/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/cli.md, quickstart.md
+
+**Organization**: Tasks are grouped by user story so issues 11-15 can be delivered and tested independently.
+
+## Phase 1: Setup
+
+- [ ] T001 Verify the worktree, Python 3.12 Poetry environment and clean baseline in `.worktrees/002-mvp-import-reconcile/`
+- [ ] T002 Extend the dependency manifest for the patched or forked gnewcash package in `pyproject.toml`
+- [ ] T003 [P] Add synthetic GnuCash fixture generation support in `tests/fixtures/parser_book.py`
+- [ ] T004 [P] Add synthetic import/export fixtures in `tests/fixtures/`
+- [ ] T005 [P] Document the selected CLI contract in `specs/002-mvp-import-reconcile/contracts/cli.md`
+
+## Phase 2: Foundational
+
+- [ ] T006 Extend shared records with existing split and transaction fields in `src/gnucash_importer/models.py`
+- [ ] T007 [P] Extend the streaming book reader for transactions and splits in `src/gnucash_importer/book.py`
+- [ ] T008 [P] Add import and reconcile exit codes and domain errors in `src/gnucash_importer/errors.py`
+- [ ] T009 [P] Add atomic backup and lock-detection helpers in `src/gnucash_importer/import_write.py`
+- [ ] T010 [P] Add masked account/online-id formatting helpers in `src/gnucash_importer/summary.py`
+- [ ] T011 Extend the CLI parser with `import` and `reconcile` subcommands in `src/gnucash_importer/cli.py`
+- [ ] T012 Add shared synthetic book and split test helpers in `tests/conftest.py`
+
+**Checkpoint**: Foundation ready; all user stories can proceed independently.
+
+## Phase 3: User Story 1 - Prove the GnuCash write path (Priority: P1)
+
+**Goal**: Add issue 11 prototype proof for plain/gzip GnuCash books and record the implementation decision.
+
+**Independent Test**: Synthetic round-trip tests prove one balanced transaction adds no unrelated data and GnuCash Check & Repair-style invariants pass.
+
+- [ ] T013 [P] [US1] Test fork/patched gnewcash loading plain books with lots in `tests/test_book.py`
+- [ ] T014 [P] [US1] Test fork/patched gnewcash loading gzip books with lots in `tests/test_book.py`
+- [ ] T015 [P] [US1] Test one balanced transaction round trip in `tests/test_import_write.py`
+- [ ] T016 [P] [US1] Test that lots, prices and scheduled transactions survive round trips in `tests/test_import_write.py`
+- [ ] T017 [US1] Implement a prototype writer for a single balanced transaction in `src/gnucash_importer/import_write.py`
+- [ ] T018 [US1] Record the selected dependency and round-trip decision in `specs/002-mvp-import-reconcile/research.md`
+
+**Checkpoint**: User Story 1 is independently validated for plain and gzip synthetic books.
+
+## Phase 4: User Story 2 - Detect existing transactions (Priority: P1)
+
+**Goal**: Extend the reader and report new, duplicate and possible-duplicate rows without modifying the book.
+
+**Independent Test**: Re-importing same or overlapping exports yields no new rows for known matches and keeps repeats count-aware.
+
+- [ ] T019 [P] [US2] Test matching `data-model.md` `IncomingRow.bank_id` against `ExistingSplit.online_id` in `tests/test_duplicate.py`
+- [ ] T020 [P] [US2] Test split-level amount/date/description matching with `data-model.md` `ExistingSplit.account_guid` in `tests/test_duplicate.py`
+- [ ] T021 [P] [US2] Test count-aware repeat purchases in `tests/test_duplicate.py`
+- [ ] T022 [P] [US2] Test the three-calendar-day possible-duplicate window in `tests/test_duplicate.py`
+- [ ] T023 [P] [US2] Test account-number and online-id masking in `tests/test_duplicate.py`
+- [ ] T024 [US2] Implement `ExistingSplit` and `ExistingTransaction` reads in `src/gnucash_importer/book.py`
+- [ ] T025 [US2] Implement `data-model.md` `DuplicateResult.classification` (`NEW`/`DUPLICATE`/`POSSIBLE_DUPLICATE`) and count-aware matching in `src/gnucash_importer/duplicate.py`
+- [ ] T026 [US2] Integrate duplicate reporting, printing each possible duplicate's source file and line, into `src/gnucash_importer/cli.py`
+
+**Checkpoint**: User Story 2 reports duplicate and possible-duplicate results read-only.
+
+## Phase 5: User Story 3 - Reconcile balances before writing (Priority: P1)
+
+**Goal**: Compare opening and closing book/bank balances and block unsafe apply operations.
+
+**Independent Test**: Agreement, mismatch and unavailable reconciliation are reported per account without modifying the book.
+
+- [ ] T027 [P] [US3] Test agreement and exact per-account difference in `tests/test_reconcile.py`
+- [ ] T028 [P] [US3] Test opening versus closing/preexisting mismatch separation in `tests/test_reconcile.py`
+- [ ] T029 [P] [US3] Test that post-export transactions do not affect reconciliation in `tests/test_reconcile.py`
+- [ ] T030 [P] [US3] Test unavailable reconciliation for formats without balance columns in `tests/test_reconcile.py`
+- [ ] T031 [US3] Implement `data-model.md` `ReconciliationResult` fields, including `ReconciliationResult.status` (`AGREE`/`MISMATCH`/`UNAVAILABLE`), in `src/gnucash_importer/models.py`
+- [ ] T032 [US3] Implement per-account opening/closing reconciliation in `src/gnucash_importer/reconcile.py`
+- [ ] T033 [US3] Block `--apply` on mismatches and print per-account differences in `src/gnucash_importer/cli.py`
+
+**Checkpoint**: User Story 3 provides actionable pre-write reconciliation and exit-code 4 mismatch behavior.
+
+## Phase 6: User Story 4 - Import new transactions safely (Priority: P1)
+
+**Goal**: Add dry-run preview and guarded apply of only accepted new rows.
+
+**Independent Test**: Apply changes the book only for valid new rows, preserves existing transactions, backs up atomically and is idempotent.
+
+- [ ] T034 [P] [US4] Test dry-run leaves a plain book unchanged in `tests/test_import_write.py`
+- [ ] T035 [P] [US4] Test dry-run leaves a gzip book unchanged in `tests/test_import_write.py`
+- [ ] T036 [P] [US4] Test lock-file refusal and backup creation in `tests/test_import_write.py`
+- [ ] T037 [P] [US4] Test balanced Imbalance posting and import-batch traceability in `tests/test_import_write.py`
+- [ ] T038 [P] [US4] Test that `--accept-possible-duplicate SOURCE_FILE:LINE` (`contracts/cli.md`) includes exactly the named row and no other possible duplicate in `tests/test_import_write.py`
+- [ ] T039 [P] [US4] Test that an `--accept-possible-duplicate` target not matching a possible duplicate from the run exits `2` (`contracts/cli.md`) in `tests/test_import_write.py`
+- [ ] T040 [P] [US4] Test post-write reconciliation and rerun idempotency in `tests/test_import_write.py`
+- [ ] T041 [US4] Implement `data-model.md` `ImportBatch.accepted_possible_duplicates` and `WriteDecision` fields in `src/gnucash_importer/import_write.py`
+- [ ] T042 [US4] Implement backup, lock check and atomic replacement in `src/gnucash_importer/import_write.py`
+- [ ] T043 [US4] Implement the `import` command, `--apply` flow, and repeatable `--accept-possible-duplicate SOURCE_FILE:LINE` parsing/validation per `contracts/cli.md` in `src/gnucash_importer/cli.py`
+
+**Checkpoint**: User Story 4 completes a safe, repeatable import write.
+
+## Phase 7: User Story 5 - Mark matched splits reconciled (Priority: P2)
+
+**Goal**: Mark only tool-imported matched splits reconciled after exact balance agreement.
+
+**Independent Test**: Reconcile preview/apply changes only reconciled state and reconciled date on tool-imported splits.
+
+- [ ] T044 [P] [US5] Test no reconciled marking for mismatched accounts in `tests/test_reconcile.py`
+- [ ] T045 [P] [US5] Test possible duplicates are never marked reconciled in `tests/test_reconcile.py`
+- [ ] T046 [P] [US5] Test `data-model.md` `ExistingSplit.reconciled_state` and `ExistingSplit.reconciled_date` updates on matched imported splits in `tests/test_reconcile.py`
+- [ ] T047 [P] [US5] Test existing hand-entered splits remain unchanged under option B in `tests/test_reconcile.py`
+- [ ] T048 [US5] Implement reconciliation state/date updates for tool-imported splits in `src/gnucash_importer/import_write.py`
+- [ ] T049 [US5] Implement the `reconcile` command and dry-run preview in `src/gnucash_importer/cli.py`
+
+**Checkpoint**: User Story 5 marks only the allowed splits after exact reconciliation.
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+- [ ] T050 [P] Add privacy and full-value masking tests for output and logs in `tests/test_cli.py`
+- [ ] T051 [P] Update CLI documentation and `README.md` for `import` and `reconcile`
+- [ ] T052 [P] Verify the feature diagrams in `specs/002-mvp-import-reconcile/diagrams/` still match the implemented behavior
+- [ ] T053 Run the quickstart scenarios in `specs/002-mvp-import-reconcile/quickstart.md`
+- [ ] T054 Run `bash scripts/pre_commit_checks.sh`
+- [ ] T055 Run `bash scripts/pre_push_checks.sh`
+- [ ] T056 Verify no real financial data or secrets are tracked
+
+## Dependencies & Execution Order
+
+- **Setup**: T001-T005
+- **Foundational**: T006-T012, which block all user stories
+- **US1**: T013-T018, independent of US2-US5 after T006-T012
+- **US2**: T019-T026, independent of US3-US5
+- **US3**: T027-T033, independent of US2 but required before US4 apply
+- **US4**: T034-T043, depends on US1-US3
+- **US5**: T044-T049, depends on US1-US4
+- **Polish**: T050-T056, after all selected stories
+
+## Parallel Opportunities
+
+- T003-T005 can run in parallel.
+- T007-T010 can run in parallel after T006.
+- All tests in a user-story phase marked `[P]` can run in parallel.
+- US1-US3 can proceed in parallel after Foundational; US4 and US5 are sequential gates.
+
+## Implementation Strategy
+
+### MVP First
+
+1. Complete Setup and Foundational.
+2. Complete US1 write-path proof.
+3. Complete US2 duplicate detection.
+4. Complete US3 reconciliation.
+5. Complete US4 guarded import.
+6. Complete US5 reconciliation marking.
+
+### Incremental Delivery
+
+Each user-story phase ends in an independently testable checkpoint. The first MVP milestone is
+the proven write path plus read-only duplicate detection and reconciliation; guarded apply and
+post-import reconcile follow only after those gates pass.
