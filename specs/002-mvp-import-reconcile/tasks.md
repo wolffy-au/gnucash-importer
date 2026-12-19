@@ -64,13 +64,17 @@
 
 **Independent Test**: Agreement, mismatch and unavailable reconciliation are reported per account without modifying the book.
 
-- [ ] T027 [P] [US3] Test agreement and exact per-account difference in `tests/test_reconcile.py`
-- [ ] T028 [P] [US3] Test opening versus closing/preexisting mismatch separation in `tests/test_reconcile.py`
-- [ ] T029 [P] [US3] Test that post-export transactions do not affect reconciliation in `tests/test_reconcile.py`
-- [ ] T030 [P] [US3] Test unavailable reconciliation for formats without balance columns in `tests/test_reconcile.py`
-- [ ] T031 [US3] Implement `data-model.md` `ReconciliationResult` fields, including `ReconciliationResult.status` (`AGREE`/`MISMATCH`/`UNAVAILABLE`), in `src/gnucash_importer/models.py`
-- [ ] T032 [US3] Implement per-account opening/closing reconciliation in `src/gnucash_importer/reconcile.py`
-- [ ] T033 [US3] Block `--apply` on mismatches and print per-account differences in `src/gnucash_importer/cli.py`
+- [X] T027 [P] [US3] Test agreement and exact per-account difference in `tests/test_reconcile.py`
+- [X] T028 [P] [US3] Test opening versus closing/preexisting mismatch separation in `tests/test_reconcile.py`
+- [X] T029 [P] [US3] Test that post-export transactions do not affect reconciliation in `tests/test_reconcile.py`
+- [X] T030 [P] [US3] Test unavailable reconciliation for formats without balance columns in `tests/test_reconcile.py`
+- [X] T031 [US3] Implement `data-model.md` `ReconciliationResult` fields, including `ReconciliationResult.status` (`AGREE`/`MISMATCH`/`UNAVAILABLE`), in `src/gnucash_importer/models.py`
+- [X] T032 [US3] Implement per-account opening/closing reconciliation in `src/gnucash_importer/reconcile.py`
+- [X] T033 [US3] Print per-account reconciliation (agree/mismatch/preexisting-vs-introduced/
+  unavailable) in the `import` preview, in `src/gnucash_importer/cli.py`. `--apply` itself
+  still returns a clear "not yet implemented" usage error (exit 2): the actual exit-4
+  mismatch gate is wired together with the real write path in T043 (US4), so `--apply`
+  never silently reports success without writing anything.
 
 **Checkpoint**: User Story 3 provides actionable pre-write reconciliation and exit-code 4 mismatch behavior.
 

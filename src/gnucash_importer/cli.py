@@ -5,6 +5,7 @@ import logging
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
@@ -17,9 +18,16 @@ from gnucash_importer.mapping import (
     resolve_account,
     resolve_named,
 )
-from gnucash_importer.models import DuplicateClassification, DuplicateResult
+from gnucash_importer.models import (
+    DuplicateClassification,
+    DuplicateResult,
+    ImportedTransaction,
+    ReconciliationResult,
+    ReconciliationStatus,
+)
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
 from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
+from gnucash_importer.reconcile import reconcile_account
 from gnucash_importer.summary import AccountSummary, RunResult, account_label, summarise
 
 log = logging.getLogger(__name__)
@@ -125,14 +133,36 @@ def main(argv: Sequence[str] | None = None) -> int:
         print_problems(error, sys.stderr)
         return error.exit_code
     if args.command == "import":
+        if args.apply:
+            print(
+                f"{parser.prog}: error: --apply is not yet implemented (issue #14); "
+                "run without --apply to preview",
+                file=sys.stderr,
+            )
+            return EXIT_USAGE
         try:
-            duplicates = detect_duplicates(result.records, load_existing_transactions(args.book))
-            _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
+            existing = load_existing_transactions(args.book)
+            duplicates = detect_duplicates(result.records, existing)
+            accepted = _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
         except UsageError as error:
             print(f"{parser.prog}: error: {error}", file=sys.stderr)
             return error.exit_code
+        to_write = _rows_to_write(duplicates, accepted)
+        reconciliations = [
+            reconcile_account(
+                summary.account,
+                existing,
+                tuple(row for row in to_write if row.account.guid == summary.account.guid),
+                opening_bank=summary.opening_balance,
+                closing_bank=summary.closing_balance,
+                export_start_date=summary.earliest,
+                export_end_date=summary.latest,
+            )
+            for summary in result.summaries
+        ]
         print_result(result, len(args.exports), sys.stdout)
         print_duplicate_preview(duplicates, sys.stdout)
+        print_reconciliation_preview(reconciliations, sys.stdout)
         return EXIT_OK
     print_result(result, len(args.exports), sys.stdout)
     return EXIT_OK
@@ -365,3 +395,39 @@ def print_duplicate_preview(duplicates: Sequence[DuplicateResult], out: TextIO) 
             f"{format(row.amount, 'f')}  {row.narrative}  online_id {online_id}",
             file=out,
         )
+
+
+def _rows_to_write(
+    duplicates: Sequence[DuplicateResult], accepted: frozenset[tuple[Path, int]]
+) -> tuple[ImportedTransaction, ...]:
+    """The rows an apply would write: every NEW row, plus accepted possible duplicates."""
+    return tuple(
+        result.incoming
+        for result in duplicates
+        if result.classification is DuplicateClassification.NEW
+        or (result.incoming.source_file, result.incoming.source_line) in accepted
+    )
+
+
+def print_reconciliation_preview(results: Sequence[ReconciliationResult], out: TextIO) -> None:
+    """Print each mapped account's opening/closing reconciliation (contracts/cli.md, FR-010).
+
+    A preexisting mismatch is labelled separately from one the proposed rows would introduce
+    (FR-011, D-003): apply may still proceed when `introduced_difference` is zero.
+    """
+    print(file=out)
+    for result in results:
+        if result.status is ReconciliationStatus.UNAVAILABLE:
+            print(f"{result.account.full_name}: reconciliation unavailable", file=out)
+            continue
+        print(
+            f"{result.account.full_name}: {result.status.value}, difference "
+            f"{_money(result.difference)}",
+            file=out,
+        )
+        if result.preexisting_difference not in (None, Decimal("0")):
+            print(
+                f"  preexisting difference {_money(result.preexisting_difference)}, "
+                f"introduced {_money(result.introduced_difference)}",
+                file=out,
+            )

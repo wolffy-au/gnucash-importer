@@ -544,8 +544,64 @@ def test_import_rejects_a_malformed_accept_target(
     export = _duplicate_preview_export(tmp_path)
     assert (
         main(
-            ["import", str(export), "--book", str(book_path), "--accept-possible-duplicate", "nope"]
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--accept-possible-duplicate",
+                "nope",
+            ]
         )
         == 2
     )
     assert "expected SOURCE_FILE:LINE" in capsys.readouterr().err
+
+
+def test_import_apply_is_not_yet_implemented(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "--apply is not yet implemented" in err
+
+
+def test_import_preview_reports_reconciliation_agreement_and_mismatch(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "reconcile-preview.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n"
+        f"{pb.BILLS_NUMBER},12/11/2026,Fee,20.00,,0.00,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Liabilities:Home Loan: AGREE, difference 0.00" in out
+    assert "Assets:Bank:Bills: MISMATCH, difference -20.00" in out
+    assert "preexisting difference -20.00, introduced 0.00" in out
+
+
+def test_import_preview_reports_reconciliation_unavailable_without_a_balance_column(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = str(fixtures_dir / "parser-no-account-no-balance.csv")
+    assert (
+        main(
+            [
+                "import",
+                export,
+                "--book",
+                str(book_path),
+                "--formats",
+                str(TEST_FORMATS),
+                "--account",
+                "Assets:Bank:Everyday",
+            ]
+        )
+        == 0
+    )
+    assert "Assets:Bank:Everyday: reconciliation unavailable" in capsys.readouterr().out
