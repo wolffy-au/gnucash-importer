@@ -185,8 +185,8 @@ types below.
 | Interaction overview | Not used | Adds no information beyond the activity/sequence diagrams. |
 | Composite structure | Not used | The CLI is a single local process. |
 | Deployment | Not used | No deployed services or runtime nodes. |
-| Component | Deferred to plan | Architectural module boundaries belong in `plan.md`. |
-| Package | Deferred to plan | Source-package boundaries belong in `plan.md`. |
+| Component | [Used in plan.md](diagrams/component-modules.puml) | Architectural module boundaries. |
+| Package | [Used in plan.md](diagrams/package-modules.puml) | Source-package boundaries. |
 | Profile | Not used | No custom UML stereotypes are needed. |
 
 Behavior diagrams for this feature are stored in `specs/002-mvp-import-reconcile/diagrams/`.
