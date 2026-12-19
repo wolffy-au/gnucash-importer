@@ -585,6 +585,33 @@ def test_import_apply_writes_new_rows_and_reports_the_backup(
     assert len(backups) == 1
 
 
+# --- T065: preexisting mismatch remains allowed for apply --------------------
+
+
+def test_import_apply_allows_preexisting_mismatch_when_no_mismatch_is_introduced(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "apply-preexisting-mismatch.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n"
+        f"{pb.BILLS_NUMBER},12/11/2026,Fee,20.00,,0.00,,\n",
+        encoding="utf-8",
+    )
+    before_transactions = load_existing_transactions(book_path)
+
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "Assets:Bank:Bills: MISMATCH, difference -20.00" in out
+    assert "preexisting difference -20.00, introduced 0.00" in out
+    assert "Wrote 2 transaction(s); backup at" in out
+
+    after_transactions = load_existing_transactions(book_path)
+    assert len(after_transactions) == len(before_transactions) + 2
+    backups = list(book_path.parent.glob(f"{book_path.name}.bak*"))
+    assert len(backups) == 1
+
+
 def test_import_apply_is_blocked_by_an_introduced_mismatch(book_path: Path, tmp_path: Path) -> None:
     export = _duplicate_preview_export(tmp_path)
     before = book_path.read_bytes()

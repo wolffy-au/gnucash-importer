@@ -190,7 +190,7 @@ post-import reconcile follow only after those gates pass.
 - [ ] T064 [P] Perform manual GnuCash reconciliation-window validation for issue #15: open a
   synthetic reconciled book and confirm the Reconcile window shows the expected starting
   balance after tool-imported splits are marked, per issue #15 acceptance.
-- [ ] T065 Add an automated preexisting-mismatch apply test for issue #13: confirm a mismatch
+- [X] T065 Add an automated preexisting-mismatch apply test for issue #13: confirm a mismatch
   remains labeled preexisting, `--apply` proceeds when it introduces no additional mismatch,
   and the mismatch does not block the write, per FR-011/D-003.
 - [ ] T066 Preserve exact Decimal precision in `import_write._fraction`, rejecting unsupported
