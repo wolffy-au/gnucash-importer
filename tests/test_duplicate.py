@@ -134,6 +134,21 @@ def test_amount_date_description_match_without_bank_id_is_duplicate() -> None:
     assert result.matched_splits == (split,)
 
 
+def test_exact_match_wins_over_an_earlier_possible_match() -> None:
+    row = _row(bank_id=None, amount=Decimal("-12.34"), narrative="Coffee Shop")
+    possible_split = _split(guid="s1", amount=Decimal("-12.34"))
+    exact_split = _split(guid="s2", amount=Decimal("-12.34"))
+    existing = (
+        _transaction(guid="t1", description="Different Shop", splits=(possible_split,)),
+        _transaction(guid="t2", description="Coffee Shop", splits=(exact_split,)),
+    )
+
+    (result,) = detect_duplicates((row,), existing)
+
+    assert result.classification is DuplicateClassification.DUPLICATE
+    assert result.matched_splits == (exact_split,)
+
+
 def test_split_in_a_different_account_is_not_matched() -> None:
     """ExistingSplit.account_guid scopes matching to the same account as the incoming row.
 

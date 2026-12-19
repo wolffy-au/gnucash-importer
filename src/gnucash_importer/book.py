@@ -109,20 +109,18 @@ def load_book_accounts(path: Path) -> BookAccounts:
 def load_existing_transactions(path: Path) -> tuple[ExistingTransaction, ...]:
     """Read existing transactions and splits from a GnuCash XML book."""
     try:
-        with path.open("rb") as handle:
+        with path.open("rb") as handle:  # NOSONAR: local operator choice; unrestricted by design
             compressed = handle.read(len(GZIP_MAGIC)) == GZIP_MAGIC
             handle.seek(0)
             if compressed:
                 with gzip.GzipFile(fileobj=handle, mode="rb") as unzipped:
-                    return _read_transactions(unzipped, path)
-            return _read_transactions(handle, path)
+                    return _read_transactions(unzipped)
+            return _read_transactions(handle)
     except (ParseError, DefusedXmlException, EOFError, gzip.BadGzipFile, zlib.error) as exc:
         raise _book_error(path, f"not a GnuCash XML book ({exc.__class__.__name__})") from exc
 
 
-def _read_transactions(
-    stream: BinaryIO | gzip.GzipFile, path: Path
-) -> tuple[ExistingTransaction, ...]:
+def _read_transactions(stream: BinaryIO | gzip.GzipFile) -> tuple[ExistingTransaction, ...]:
     """Read every real transaction, stopping before scheduled-transaction templates.
 
     A template transaction nested inside `<gnc:template-transactions>` is itself a

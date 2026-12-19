@@ -24,6 +24,7 @@ from gnucash_importer.import_write import (
     apply_import,
     backup_book,
     find_imbalance_guid,
+    mark_imported_reconciled,
 )
 from gnucash_importer.models import BookAccount, DuplicateClassification, ImportedTransaction
 
@@ -94,6 +95,44 @@ def test_one_balanced_transaction_round_trips(tmp_path: Path, compressed: bool) 
         "the newly written transaction balances on its own"
     )
     assert len(transactions) == 2, "the pre-existing transaction is still there, unmodified"
+
+
+def test_apply_import_resolves_book_symlink_before_backup_and_replace(tmp_path: Path) -> None:
+    target = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    alias = tmp_path / "book-alias.gnucash"
+    alias.symlink_to(target)
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+
+    backup, data = apply_import(alias, (row,))
+
+    assert alias.is_symlink()
+    assert backup == Path(f"{target}.bak1")
+    assert backup.read_bytes() != data
+    assert target.read_bytes() == alias.read_bytes() == data
+
+
+def test_mark_reconciled_resolves_book_symlink_before_backup_and_replace(
+    tmp_path: Path,
+) -> None:
+    target = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+    apply_import(target, (row,))
+    transaction = next(
+        item for item in load_existing_transactions(target) if item.description == "Coffee"
+    )
+    split_id = next(
+        split.guid for split in transaction.splits if split.account_guid == EVERYDAY.guid
+    )
+    alias = tmp_path / "book-alias.gnucash"
+    alias.symlink_to(target)
+
+    backup, data = mark_imported_reconciled(alias, (split_id,), datetime.date(2026, 11, 15))
+
+    assert alias.is_symlink()
+    assert backup == Path(f"{target}.bak2")
+    assert backup.read_bytes() != data
+    assert target.read_bytes() == alias.read_bytes() == data
+    assert "2026-11-15 00:00:00 +0000" in _read_text(alias)
 
 
 @pytest.mark.parametrize("compressed", [False, True], ids=["plain", "gzip"])
@@ -313,6 +352,20 @@ def test_find_imbalance_guid_missing_account_raises_usage_error(tmp_path: Path) 
 
     with pytest.raises(UsageError, match="no GnuCash Imbalance account found"):
         find_imbalance_guid(path)
+
+
+def test_find_imbalance_guid_uses_xml_namespaces_not_prefix_patterns(tmp_path: Path) -> None:
+    path = tmp_path / "prefixed-book.gnucash"
+    path.write_text(
+        '<ledger:book xmlns:ledger="http://www.gnucash.org/XML/gnc" '
+        'xmlns:account="http://www.gnucash.org/XML/act">'
+        "<ledger:account><account:name>Imbalance-AUD</account:name>"
+        '<account:id type="guid">  imbalance-guid  </account:id></ledger:account>'
+        "</ledger:book>",
+        encoding="utf-8",
+    )
+
+    assert find_imbalance_guid(path) == "imbalance-guid"
 
 
 def test_book_currency_falls_back_when_no_transactions_exist() -> None:

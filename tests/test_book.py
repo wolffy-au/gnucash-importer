@@ -13,6 +13,7 @@ from gnucash_importer.book import (
     _parse_split,
     _parse_transaction,
     load_book_accounts,
+    load_existing_transactions,
 )
 from gnucash_importer.errors import BookError
 
@@ -65,6 +66,20 @@ def test_csv_account_map_maps_keys_to_guids(book_path: Path) -> None:
 def test_reading_stops_at_the_first_transaction(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
     assert len(accounts.by_guid) == 10  # every account but the root; no template accounts
+
+
+def test_existing_transactions_match_for_plain_and_gzip_books(
+    book_path: Path, plain_book_path: Path
+) -> None:
+    compressed_transactions = load_existing_transactions(book_path)
+    plain_transactions = load_existing_transactions(plain_book_path)
+
+    assert compressed_transactions == plain_transactions
+    assert len(compressed_transactions) == 1
+    transaction = compressed_transactions[0]
+    assert transaction.guid == "000000000000000000000000000000c0"
+    assert transaction.description == "Opening balance"
+    assert transaction.splits[0].amount == Decimal("100")
 
 
 def test_reading_stops_at_templates_when_there_are_no_transactions(tmp_path: Path) -> None:

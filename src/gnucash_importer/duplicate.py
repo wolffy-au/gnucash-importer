@@ -21,73 +21,104 @@ def normalise_description(value: str) -> str:
     return " ".join(re.findall(r"[a-z0-9]+", value.casefold()))
 
 
+def _available_splits(
+    existing: Sequence[ExistingTransaction],
+) -> list[tuple[ExistingSplit, ExistingTransaction]]:
+    return [(split, transaction) for transaction in existing for split in transaction.splits]
+
+
+def _is_unconsumed_account_split(
+    split: ExistingSplit,
+    row: ImportedTransaction,
+    consumed: set[str],
+) -> bool:
+    return split.guid not in consumed and split.account_guid == row.account.guid
+
+
+def _find_bank_id_match(
+    row: ImportedTransaction,
+    available: Sequence[tuple[ExistingSplit, ExistingTransaction]],
+    consumed: set[str],
+) -> ExistingSplit | None:
+    if row.bank_id is None:
+        return None
+    for split, _transaction in available:
+        if not _is_unconsumed_account_split(split, row, consumed):
+            continue
+        if split.online_id is not None and row.bank_id == split.online_id:
+            return split
+    return None
+
+
+def _find_amount_date_description_matches(
+    row: ImportedTransaction,
+    available: Sequence[tuple[ExistingSplit, ExistingTransaction]],
+    consumed: set[str],
+) -> tuple[ExistingSplit | None, ExistingSplit | None]:
+    exact_match: ExistingSplit | None = None
+    possible_match: ExistingSplit | None = None
+    row_description = normalise_description(row.narrative)
+
+    for split, transaction in available:
+        if not _is_unconsumed_account_split(split, row, consumed):
+            continue
+        if split.amount != row.amount:
+            continue
+        if abs(transaction.date - row.date) > timedelta(days=POSSIBLE_DUPLICATE_DAYS):
+            continue
+        if normalise_description(transaction.description) == row_description:
+            exact_match = split
+            break
+        possible_match = split
+
+    return exact_match, possible_match
+
+
+def _duplicate_result(
+    row: ImportedTransaction,
+    split: ExistingSplit,
+    reason: str,
+) -> DuplicateResult:
+    return DuplicateResult(DuplicateClassification.DUPLICATE, row, (split,), reason)
+
+
+def _classify_row(
+    row: ImportedTransaction,
+    available: Sequence[tuple[ExistingSplit, ExistingTransaction]],
+    consumed: set[str],
+) -> DuplicateResult:
+    bank_id_match = _find_bank_id_match(row, available, consumed)
+    if bank_id_match is not None:
+        return _duplicate_result(row, bank_id_match, BANK_ID_MATCH_REASON)
+
+    exact_match, possible_match = _find_amount_date_description_matches(row, available, consumed)
+    if exact_match is not None:
+        return _duplicate_result(
+            row, exact_match, "matched account split by amount, date and description"
+        )
+    if possible_match is not None:
+        return DuplicateResult(
+            DuplicateClassification.POSSIBLE_DUPLICATE,
+            row,
+            (possible_match,),
+            "amount and date match but description differs",
+        )
+    return DuplicateResult(DuplicateClassification.NEW, row)
+
+
 def detect_duplicates(
     incoming: Sequence[ImportedTransaction],
     existing: Sequence[ExistingTransaction],
 ) -> tuple[DuplicateResult, ...]:
     """Classify incoming rows while consuming each existing split at most once."""
-    available = [(split, transaction) for transaction in existing for split in transaction.splits]
+    available = _available_splits(existing)
     consumed: set[str] = set()
     results: list[DuplicateResult] = []
     for row in incoming:
-        matched: ExistingSplit | None = None
-        for split, _transaction in available:
-            if split.guid in consumed or split.account_guid != row.account.guid:
-                continue
-            if (
-                row.bank_id is not None
-                and split.online_id is not None
-                and row.bank_id == split.online_id
-            ):
-                matched = split
-                break
-        if matched is not None:
-            consumed.add(matched.guid)
-            results.append(
-                DuplicateResult(
-                    DuplicateClassification.DUPLICATE,
-                    row,
-                    (matched,),
-                    BANK_ID_MATCH_REASON,
-                )
-            )
-            continue
-
-        possible: ExistingSplit | None = None
-        for split, transaction in available:
-            if split.guid in consumed or split.account_guid != row.account.guid:
-                continue
-            if split.amount != row.amount:
-                continue
-            if abs(transaction.date - row.date) > timedelta(days=POSSIBLE_DUPLICATE_DAYS):
-                continue
-            if normalise_description(transaction.description) == normalise_description(
-                row.narrative
-            ):
-                matched = split
-                break
-            possible = split
-        if matched is not None:
-            consumed.add(matched.guid)
-            results.append(
-                DuplicateResult(
-                    DuplicateClassification.DUPLICATE,
-                    row,
-                    (matched,),
-                    "matched account split by amount, date and description",
-                )
-            )
-        elif possible is not None:
-            results.append(
-                DuplicateResult(
-                    DuplicateClassification.POSSIBLE_DUPLICATE,
-                    row,
-                    (possible,),
-                    "amount and date match but description differs",
-                )
-            )
-        else:
-            results.append(DuplicateResult(DuplicateClassification.NEW, row))
+        result = _classify_row(row, available, consumed)
+        if result.classification is DuplicateClassification.DUPLICATE:
+            consumed.add(result.matched_splits[0].guid)
+        results.append(result)
     return tuple(results)
 
 

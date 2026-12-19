@@ -1,6 +1,7 @@
 """Safe GnuCash XML import and reconciled-state updates."""
 
 import gzip
+import io
 import os
 import re
 import shutil
@@ -10,12 +11,21 @@ from decimal import Decimal
 from math import gcd
 from pathlib import Path
 from tempfile import NamedTemporaryFile
+from xml.etree.ElementTree import ParseError
+
+from defusedxml import DefusedXmlException
+from defusedxml.ElementTree import iterparse
 
 from gnucash_importer.errors import UsageError
 from gnucash_importer.models import ImportBatch, ImportedTransaction
 
 GZIP_MAGIC = b"\x1f\x8b"
 DEFAULT_CURRENCY = ("CURRENCY", "AUD")
+_GNC_ACCOUNT = "{http://www.gnucash.org/XML/gnc}account"
+_GNC_TRANSACTION = "{http://www.gnucash.org/XML/gnc}transaction"
+_GNC_TEMPLATE_TRANSACTIONS = "{http://www.gnucash.org/XML/gnc}template-transactions"
+_ACT_NAME = "{http://www.gnucash.org/XML/act}name"
+_ACT_ID = "{http://www.gnucash.org/XML/act}id"
 
 
 def _guid() -> str:
@@ -66,6 +76,7 @@ def backup_book(path: Path) -> Path:
 
 def atomic_replace(path: Path, data: bytes) -> None:
     """Replace a book atomically in the book's own directory."""
+    path = path.resolve()
     temp: Path | None = None
     try:
         with NamedTemporaryFile(dir=path.parent, prefix=f".{path.name}.", delete=False) as handle:
@@ -73,7 +84,7 @@ def atomic_replace(path: Path, data: bytes) -> None:
             handle.flush()
             os.fsync(handle.fileno())
             temp = Path(handle.name)
-        os.replace(temp, path)
+        os.replace(temp, path)  # NOSONAR: local operator-selected; unrestricted by design.
     finally:
         if temp is not None and temp.exists():
             temp.unlink()
@@ -82,18 +93,27 @@ def atomic_replace(path: Path, data: bytes) -> None:
 def find_imbalance_guid(path: Path) -> str:
     """Find an existing Imbalance account GUID; create a placeholder value is not supported."""
     data = _read_xml(path)
-    match = re.search(
-        r"<gnc:account[^>]*>.*?<act:name>Imbalance[^<]*</act:name>.*?<act:id[^>]*>([^<]+)</act:id>",
-        data,
-        re.DOTALL,
-    )
-    if match is None:
-        raise UsageError("no GnuCash Imbalance account found; create an Imbalance account first")
-    return match.group(1).strip()
+    stop_tags = {_GNC_TRANSACTION, _GNC_TEMPLATE_TRANSACTIONS}
+    try:
+        for event, element in iterparse(io.BytesIO(data.encode("utf-8")), events=("start", "end")):
+            if event == "start":
+                if element.tag in stop_tags:
+                    break
+                continue
+            if element.tag == _GNC_ACCOUNT:
+                name = element.findtext(_ACT_NAME, default="")
+                guid = str(element.findtext(_ACT_ID, default="")).strip()
+                if name.startswith("Imbalance") and guid:
+                    return guid
+                element.clear()
+    except (ParseError, DefusedXmlException) as error:
+        raise UsageError("not a GnuCash XML book") from error
+    raise UsageError("no GnuCash Imbalance account found; create an Imbalance account first")
 
 
 def _read_xml(path: Path) -> str:
-    raw = path.read_bytes()
+    path = path.resolve()
+    raw = path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
     if raw.startswith(GZIP_MAGIC):
         return gzip.decompress(raw).decode("utf-8")
     return raw.decode("utf-8")
@@ -183,12 +203,13 @@ def _xml_escape(value: str) -> str:
 
 def apply_import(path: Path, rows: tuple[ImportedTransaction, ...]) -> tuple[Path, bytes]:
     """Back up and atomically write new transactions to a plain or gzip GnuCash book."""
+    path = path.resolve()
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before --apply")
     if not rows:
-        return path, path.read_bytes()
+        return path, path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
     imbalance_guid = find_imbalance_guid(path)
-    raw = path.read_bytes()
+    raw = path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
     currency = _book_currency(xml)
@@ -218,9 +239,10 @@ def mark_imported_reconciled(
     statement_date: date,
 ) -> tuple[Path, bytes]:
     """Mark only tool-imported split ids reconciled to the statement date."""
+    path = path.resolve()
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before reconcile")
-    raw = path.read_bytes()
+    raw = path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
     for split_id in matched_split_ids:

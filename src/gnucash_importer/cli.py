@@ -51,6 +51,7 @@ COLUMN_GAP = "  "
 NOT_AVAILABLE = "n/a"
 NO_ACCOUNT = "-"
 NO_TRANSACTIONS = "No transactions found."
+FULL_ACCOUNT_NAME = "FULL:ACCOUNT:NAME"
 SUMMARY_HEADINGS = ("Account", "Acct", "Rows", "From", "To", "Opening", "Closing")
 RIGHT_ALIGNED = frozenset({"Rows", "Opening", "Closing"})
 
@@ -79,7 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
     read.add_argument(
         ACCOUNT_OPTION,
         dest="account",
-        metavar="FULL:ACCOUNT:NAME",
+        metavar=FULL_ACCOUNT_NAME,
         help="GnuCash account for a format with no account column",
     )
     import_command = commands.add_parser(
@@ -91,7 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
     import_command.add_argument("--book", required=True, type=Path)
     import_command.add_argument("--formats", type=Path)
     import_command.add_argument("--format", dest="format_name", metavar="NAME")
-    import_command.add_argument(ACCOUNT_OPTION, dest="account", metavar="FULL:ACCOUNT:NAME")
+    import_command.add_argument(ACCOUNT_OPTION, dest="account", metavar=FULL_ACCOUNT_NAME)
     import_command.add_argument("--apply", action="store_true", help="write the import")
     import_command.add_argument(
         "--accept-possible-duplicate",
@@ -108,7 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile.add_argument("--book", required=True, type=Path)
     reconcile.add_argument("--formats", type=Path)
     reconcile.add_argument("--format", dest="format_name", metavar="NAME")
-    reconcile.add_argument(ACCOUNT_OPTION, dest="account", metavar="FULL:ACCOUNT:NAME")
+    reconcile.add_argument(ACCOUNT_OPTION, dest="account", metavar=FULL_ACCOUNT_NAME)
     reconcile.add_argument("--apply", action="store_true", help="mark matched imported splits")
     reconcile.add_argument(
         "--accept-possible-duplicate",
