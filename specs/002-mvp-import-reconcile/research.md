@@ -6,7 +6,7 @@
 removed from `pyproject.toml` — and keep the minimal writer prototyped for issue #11:
 `import_write.apply_import` inserts one `<gnc:transaction>` block as text, ahead of
 `<gnc:template-transactions>` (or `</gnc:book>` if there is none), and
-`mark_imported_reconciled` updates a matched split's `<split:reconcile-state>` and
+`mark_imported_reconciled` updates a matched split's `<split:reconciled-state>` and
 `<split:reconcile-date>` the same way. `book.py` already read the book this way (plain
 `defusedxml`, no gnewcash) before this feature; writing now matches that.
 
@@ -15,10 +15,18 @@ containing a lot, a pricedb price and a scheduled transaction with its template,
 `apply_import` writes one correctly balanced transaction, carries the bank id through as
 `online_id`, and leaves every other byte of the file identical — checked by stripping the
 inserted transaction and the transaction-count bump back out and diffing against the
-original, not just spot-checking a few fragments. No real `gnucash`/`gnucash-cli` binary is
-available in this environment, so the literal SC-009 "GnuCash opens the book and Check &
-Repair reports no problems" is not verified here; only the structural/byte-level proof above
-is.
+original, not just spot-checking a few fragments. (2026-12-19, SC-009 closed) This devcontainer
+does carry a real `gnucash`/`python3-gnucash`; opening both the fixture and the
+`apply_import`/`mark_imported_reconciled` output through that engine (not just the GUI's
+Check & Repair, which is not scriptable from the Python bindings, but the same `libgnucash`
+loader and `Transaction.GetImbalanceValue()`) found and fixed two real tag-name bugs this
+research previously documented as correct: the writer and the existing-split reader both
+used `<split:reconcile-state>`, which is not a tag GnuCash's own XML backend recognises —
+real GnuCash splits carry `<split:reconciled-state>` (note "reconciled"). Both books now load
+with zero backend warnings/errors and every transaction's imbalance is zero, including after
+`apply_import` and `mark_imported_reconciled` on both plain and gzip books; a literal GUI
+Check & Repair / Reconcile-window pass is still unverified since neither is reachable from the
+Python bindings.
 
 **Rationale**: The original plan (a fork or pinned patch of gnewcash 1.4.0) assumed gnewcash
 had to be fixed to be usable at all. The actual blocker (pbromwelljr/gnewcash#49, lots) only
