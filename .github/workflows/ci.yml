@@ -31,8 +31,10 @@ jobs:
       - name: Install dependencies
         # Dependencies install wheel-only and hash-verified against poetry.lock, so pip
         # never builds a package from a source distribution and runs its build scripts
-        # (githubactions:S8541). Only the local project itself (--only-root) builds from
-        # source, which is this repo's own trusted code, not a third-party download.
+        # (githubactions:S8541). `poetry install --only-root` still builds the local
+        # project itself from source, which is this repo's own trusted code, not a
+        # third-party download; `--version` reads installed package metadata
+        # (importlib.metadata), so this can't be skipped in favour of a bare PYTHONPATH.
         run: |
           mkdir -p build
           poetry export -f requirements.txt --all-groups -o build/requirements.txt

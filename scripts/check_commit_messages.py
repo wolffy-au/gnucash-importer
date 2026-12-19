@@ -133,9 +133,13 @@ def commits_in_range(rev_range: str) -> list[tuple[str, str]]:
     """Return (short sha, full message) for each non-merge commit in the range.
 
     `--end-of-options` comes before `rev_range` so git can never parse it as an option
-    (argument injection), even if it happens to start with ``-``.
+    (argument injection), even if it happens to start with ``-``. pythonsecurity:S8705
+    false positive: its own flagged "source" is an HTTP request, which doesn't exist in
+    this local CLI script; `rev_range` only ever comes from this script's own `--range`
+    argument, and `--end-of-options` is the documented git-side fix for this exact class
+    of issue, which the rule's taint analysis doesn't model.
     """
-    out = subprocess.run(
+    out = subprocess.run(  # NOSONAR pythonsecurity:S8705
         ["git", "log", "--no-merges", "--format=%h%x1f%B%x1e", "--end-of-options", rev_range],
         check=True,
         capture_output=True,
