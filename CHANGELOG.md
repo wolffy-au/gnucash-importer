@@ -1,3 +1,35 @@
+## v0.2.0 (2026-12-19)
+
+### Feat
+
+- **book**: mark only tool-imported matched splits reconciled (#15)
+- **book**: wire guarded import apply and reconciliation gate (#14)
+- **reconcile**: report per-account balance reconciliation (issue #13)
+- **dedupe**: report duplicate and possible-duplicate rows (issue #12)
+- **book**: prove the GnuCash write path for US1 (issue #11)
+- **ci**: run the SonarQube scan in CI
+- **ci**: track SonarCloud config and wire coverage into it
+
+### Fix
+
+- **tests**: remove fixture CLI path input
+- **ci**: correct Sonar suppression comments
+- resolve new SonarCloud issues
+- **cli**: report book read errors in import commands
+- **book**: preserve exact Decimal amounts
+- **ci**: exclude scripts/ from SonarQube's coverage metric
+- **ci**: suppress the two accepted S8541 findings in ci.yml
+- **parsers**: split a composite assertion in the UTF-8 problem test
+- **parsers**: simplify the amount regex below the complexity gate
+- **ci**: exclude tests/ from SonarQube's main-source scan
+- **ci**: skip the SonarQube scan on fork pull requests
+- **ci**: install dependencies wheel-only and hash-verified
+- **scripts**: match _check_one's scopes type to area_scopes' return type
+- **scripts**: guard git log against revision argument injection
+- **cli**: fill the empty path-check block
+- **parsers**: tighten the number regex and resolve input paths
+- **book**: extract duplicated slot:key/slot:value XML tags
+
 ## v0.1.0 (2026-12-18)
 
 ### Feat
