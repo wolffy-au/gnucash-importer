@@ -187,7 +187,8 @@ def test_a_file_that_is_not_utf8_is_one_problem(fixtures_dir: Path, fmt: ExportF
     path = fixtures_dir / "parser-defect-not-utf8.csv"
     parsed = read_export(path, fmt)
     (problem,) = parsed.problems
-    assert problem.file == path and problem.line is None
+    assert problem.file == path
+    assert problem.line is None
     assert "not valid UTF-8" in problem.message
     assert parsed.rows == ()
     with pytest.raises(DataError) as caught:
