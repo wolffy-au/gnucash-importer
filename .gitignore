@@ -4,6 +4,8 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .coverage
+coverage.xml
+.scannerwork/
 dist/
 build/
 # Never commit real financial data
