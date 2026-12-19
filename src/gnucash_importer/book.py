@@ -109,7 +109,7 @@ def load_book_accounts(path: Path) -> BookAccounts:
 def load_existing_transactions(path: Path) -> tuple[ExistingTransaction, ...]:
     """Read existing transactions and splits from a GnuCash XML book."""
     try:
-        with path.open("rb") as handle:  # NOSONAR: local operator choice; unrestricted by design
+        with path.open("rb") as handle:  # NOSONAR pythonsecurity:S8707
             compressed = handle.read(len(GZIP_MAGIC)) == GZIP_MAGIC
             handle.seek(0)
             if compressed:

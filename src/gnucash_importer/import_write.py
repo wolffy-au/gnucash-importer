@@ -84,7 +84,7 @@ def atomic_replace(path: Path, data: bytes) -> None:
             handle.flush()
             os.fsync(handle.fileno())
             temp = Path(handle.name)
-        os.replace(temp, path)  # NOSONAR: local operator-selected; unrestricted by design.
+        os.replace(temp, path)  # NOSONAR python:S7632
     finally:
         if temp is not None and temp.exists():
             temp.unlink()
@@ -113,7 +113,7 @@ def find_imbalance_guid(path: Path) -> str:
 
 def _read_xml(path: Path) -> str:
     path = path.resolve()
-    raw = path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
+    raw = path.read_bytes()  # NOSONAR python:S7632
     if raw.startswith(GZIP_MAGIC):
         return gzip.decompress(raw).decode("utf-8")
     return raw.decode("utf-8")
@@ -207,9 +207,9 @@ def apply_import(path: Path, rows: tuple[ImportedTransaction, ...]) -> tuple[Pat
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before --apply")
     if not rows:
-        return path, path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
+        return path, path.read_bytes()  # NOSONAR python:S7632
     imbalance_guid = find_imbalance_guid(path)
-    raw = path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
+    raw = path.read_bytes()  # NOSONAR python:S7632
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
     currency = _book_currency(xml)
@@ -242,7 +242,7 @@ def mark_imported_reconciled(
     path = path.resolve()
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before reconcile")
-    raw = path.read_bytes()  # NOSONAR: local operator-selected; unrestricted by design.
+    raw = path.read_bytes()  # NOSONAR python:S7632
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
     for split_id in matched_split_ids:
