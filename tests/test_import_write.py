@@ -360,7 +360,8 @@ def test_apply_import_without_transaction_count_data_still_writes(
 
 
 def test_fraction_amount_with_more_than_two_decimal_places(tmp_path: Path) -> None:
-    assert _fraction(Decimal("-12.345")) == "-12345000/1000000"
+    assert _fraction(Decimal("-12.345")) == "-2469/200"
+    assert _fraction(Decimal("0.0000001")) == "1/10000000"
 
     path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
     row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
@@ -381,5 +382,10 @@ def test_fraction_amount_with_more_than_two_decimal_places(tmp_path: Path) -> No
     apply_import(path, (row,))
 
     text = _read_text(path)
-    assert "<split:value>-12345000/1000000</split:value>" in text
-    assert "<split:value>12345000/1000000</split:value>" in text
+    assert "<split:value>-2469/200</split:value>" in text
+    assert "<split:value>2469/200</split:value>" in text
+
+
+def test_fraction_rejects_non_finite_amount() -> None:
+    with pytest.raises(ValueError, match="finite Decimal"):
+        _fraction(Decimal("NaN"))
