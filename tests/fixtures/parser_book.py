@@ -9,11 +9,9 @@ must not be mistaken for the account's id). It also covers what issue #11's writ
 needs: a price in the pricedb, and a scheduled transaction with its own template account and
 template transaction (002-mvp-import-reconcile, FR-025).
 
-Run directly to write the book to a path: `python tests/fixtures/parser_book.py OUT`.
 """
 
 import gzip as gzip_module
-import sys
 from pathlib import Path
 
 ROOT_GUID = "00000000000000000000000000000001"
@@ -338,9 +336,3 @@ def write_book(path: Path, *, gzip: bool) -> Path:
     data = book_xml().encode("utf-8")
     path.write_bytes(gzip_module.compress(data) if gzip else data)
     return path
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: parser_book.py OUTPUT.gnucash")
-    print(write_book(Path(sys.argv[1]), gzip=True))
