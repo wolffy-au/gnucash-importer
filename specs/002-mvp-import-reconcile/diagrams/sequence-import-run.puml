@@ -1,0 +1,49 @@
+@startuml sequence-import-run
+title One import run: preview and guarded apply (FR-001..FR-024)
+actor User
+participant "gnucash-importer CLI" as CLI
+participant "Export reader" as Export
+participant "Format registry" as Formats
+database "GnuCash book" as Book
+participant "Duplicate detector" as Duplicate
+participant "Reconciler" as Reconcile
+participant "Safe writer" as Writer
+
+User -> CLI: import EXPORT(s) --book BOOK [--apply]
+CLI -> Formats: load and validate format
+Formats --> CLI: format
+loop each export
+  CLI -> Export: parse rows
+  Export --> CLI: neutral incoming rows
+end
+CLI -> Book: read accounts, transactions and splits
+Book --> CLI: existing transactions/splits
+CLI -> Duplicate: classify each row by split
+Duplicate --> CLI: new / duplicate / possible
+CLI -> Reconcile: opening and closing plus proposed rows
+Reconcile --> CLI: agree / mismatch / unavailable
+alt preview (default)
+  CLI --> User: counts, new rows, possible duplicates,\nreconciliation differences
+else apply
+  alt lock or validation error
+    CLI --> User: refuse; exit 2/3; book unchanged
+  else reconciliation mismatch introduced by proposed import
+    CLI --> User: refuse; exit 4; book unchanged
+  else safe
+    CLI -> Writer: back up and write accepted new rows
+    Writer --> Book: atomic replacement
+    Writer -> Reconcile: post-write reconciliation
+    Reconcile --> Writer: agreement or mismatch
+    opt mismatch
+      Writer --> CLI: written transactions remain;\npost-write mismatch; failure
+    end
+    Writer --> CLI: result
+    CLI --> User: success or mismatch
+  end
+end
+note over Book, Writer
+  Existing transactions are unchanged;
+  only tool-imported reconciled splits
+  may be marked y for an exact balance.
+end note
+@enduml

@@ -1,0 +1,32 @@
+@startuml sequence-reconcile-run
+title Reconcile matched tool-imported splits (issue #15)
+actor User
+participant "gnucash-importer CLI" as CLI
+database "GnuCash book" as Book
+participant "Duplicate detector" as Duplicate
+participant "Reconciler" as Reconcile
+participant "Safe writer" as Writer
+
+User -> CLI: reconcile EXPORT(s) --book BOOK [--apply]
+CLI -> Book: read transactions and splits
+Book --> CLI: existing splits and tool-imported matches
+CLI -> Duplicate: exclude unaccepted possible duplicates
+Duplicate --> CLI: accepted matched splits
+CLI -> Reconcile: compare reconciled balance with bank closing
+Reconcile --> CLI: agree / mismatch / unavailable
+alt preview (default)
+  CLI --> User: proposed reconciled state/date changes
+else apply
+  alt account does not balance exactly
+    CLI --> User: refuse; no fields changed
+  else exact agreement
+    CLI -> Writer: back up and atomically update
+    Writer -> Book: set y + statement date
+    note over Writer, Book
+      Option B: only splits written by this tool;
+      existing hand-entered splits stay unchanged.
+      No change for unaccepted possible duplicates.
+    end note
+  end
+end
+@enduml

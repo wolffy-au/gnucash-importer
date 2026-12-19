@@ -1,0 +1,18 @@
+@startuml state-incoming-row
+title Incoming row duplicate state (FR-002..FR-007)
+[*] --> Candidate
+Candidate --> Duplicate : both sides have online_id\nand ids match
+Candidate --> Duplicate : amount + date +\nnormalised description match
+Candidate --> PossibleDuplicate : amount + date match within\n3 calendar days; description differs
+Candidate --> New : no matching or possible split
+PossibleDuplicate --> Rejected : no explicit acceptance
+PossibleDuplicate --> Accepted : user explicitly accepts this\nsource file + source line
+Accepted --> WriteCandidate : accepted row may enter\nnew-row write set
+Accepted --> ReconciliationCandidate : accepted row may enter\nmatched reconciliation set
+Duplicate --> Consumed : count-aware match consumes\none existing split
+Consumed --> [*]
+New --> [*]
+Rejected --> [*]
+WriteCandidate --> [*]
+ReconciliationCandidate --> [*]
+@enduml

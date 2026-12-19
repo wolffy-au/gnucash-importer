@@ -1,0 +1,38 @@
+@startuml timing-balance-window
+title Balance reconciliation window for one account (FR-009..FR-013)
+scale 10 as 150 pixels
+concise "Bank balance" as Bank
+concise "Book balance" as Book
+concise "Proposed new rows" as New
+
+@0
+Bank is "Opening"
+Book is "Opening"
+New is "(none)"
+@10
+Bank is "Opening"
+Book is "Opening\ncompared"
+New is "(none)"
+@20
+Bank is "Closing"
+Book is "Before import"
+New is "(none)"
+@30
+Bank is "Closing"
+Book is "After accepted\nnew rows"
+New is "included"
+@40
+Bank is "Closing"
+Book is "Exact comparison"
+New is "(none)"
+
+legend bottom left
+  Opening comparison identifies mismatch already present before the import.
+  Preexisting mismatch = existing book balance minus bank opening/closing balance at the relevant statement point.
+  Proposed mismatch = existing balance plus accepted new rows minus bank closing balance.
+  Apply is blocked by a mismatch introduced by the proposed import.
+  A preexisting mismatch may remain only when the import introduces no additional mismatch.
+  Transactions dated after the export's last date do not affect the comparison.
+  A format with no balance column reports reconciliation unavailable.
+end legend
+@enduml
