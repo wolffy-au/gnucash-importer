@@ -19,7 +19,11 @@ are git-ignored, so the synthetic book (gzip XML with lots, a CSV account map en
 separators, a suffix-only code and a placeholder) is generated:
 
 ```bash
-poetry run python tests/fixtures/parser_book.py /tmp/parser-book.gnucash
+PYTHONPATH=tests poetry run python -c "
+from pathlib import Path
+from fixtures.parser_book import write_book
+write_book(Path('/tmp/parser-book.gnucash'), gzip=True)
+"
 ```
 
 ## 1. Automated suite

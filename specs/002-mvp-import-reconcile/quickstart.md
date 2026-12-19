@@ -13,7 +13,11 @@ from the same synthetic fixture the test suite uses, into a scratch folder of yo
 
 ```sh
 mkdir -p /tmp/gnucash-importer-quickstart
-poetry run python tests/fixtures/parser_book.py /tmp/gnucash-importer-quickstart/book.gnucash
+PYTHONPATH=tests poetry run python -c "
+from pathlib import Path
+from fixtures.parser_book import write_book
+write_book(Path('/tmp/gnucash-importer-quickstart/book.gnucash'), gzip=False)
+"
 ```
 
 This book has an "Opening balance" transaction on `Assets:Bank:Everyday` (2026-11-01, AUD
