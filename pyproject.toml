@@ -1,6 +1,6 @@
 [project]
 name = "gnucash-importer"
-version = "0.2.0"
+version = "0.2.1"
 description = "Import bank CSV exports into a GnuCash book with AI-assisted categorisation."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"

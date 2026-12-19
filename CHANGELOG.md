@@ -1,3 +1,10 @@
+## v0.2.1 (2026-12-19)
+
+### Fix
+
+- **tests**: make the synthetic fixture book load in real GnuCash
+- **book**: correct split reconciled-state tag name
+
 ## v0.2.0 (2026-12-19)
 
 ### Feat
