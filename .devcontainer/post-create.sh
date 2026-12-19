@@ -13,7 +13,8 @@ export PATH="$HOME/.local/bin:$PATH"
 
 # Prints the latest release tag of a GitHub repo, or nothing.
 github_latest_release_tag() {
-    curl -fsSL --proto "=https" --proto-redir "=https" "https://api.github.com/repos/$1/releases/latest" | jq -er '.tag_name'
+    local repo="$1"
+    curl -fsSL --proto "=https" --proto-redir "=https" "https://api.github.com/repos/$repo/releases/latest" | jq -er '.tag_name'
 }
 
 run_command() {

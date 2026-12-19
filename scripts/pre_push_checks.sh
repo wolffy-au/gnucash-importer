@@ -32,11 +32,11 @@ run_quiet "pip-audit"     poetry run pip-audit -r build/requirements.txt --no-de
 
 # Snyk runs here, not in CI. SNYK_TOKEN comes from the environment or the gitignored .env.
 echo "."
-if [ -z "${SNYK_TOKEN:-}" ] && [ -f .env ]; then
+if [[ -z "${SNYK_TOKEN:-}" && -f .env ]]; then
     SNYK_TOKEN="$(grep -m1 '^SNYK_TOKEN=' .env | cut -d= -f2- | tr -d "\"'")"
     export SNYK_TOKEN
 fi
-if [ -z "${SNYK_TOKEN:-}" ]; then
+if [[ -z "${SNYK_TOKEN:-}" ]]; then
     echo "⚠️  SNYK_TOKEN not set: skipping Snyk scans (set it in the environment or .env)."
 else
     run_quiet "snyk auth" snyk auth "$SNYK_TOKEN"

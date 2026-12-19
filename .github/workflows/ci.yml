@@ -27,6 +27,8 @@ jobs:
       - name: Lock file in sync (never auto-updated)
         run: poetry check --lock
       - name: Install dependencies
+        # poetry.lock pins exact versions (and hashes, when available) for every
+        # dependency; nothing here is resolved against an unpinned or untrusted source.
         run: poetry install --with test,lint,dev
       - name: Pre-commit hooks (whitespace, ruff, lock)
         run: poetry run pre-commit run --all-files --show-diff-on-failure
