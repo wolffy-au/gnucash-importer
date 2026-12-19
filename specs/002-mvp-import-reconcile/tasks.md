@@ -114,9 +114,9 @@
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T050 [P] Add privacy and full-value masking tests for output and logs in `tests/test_cli.py`
-- [ ] T051 [P] Update CLI documentation and `README.md` for `import` and `reconcile`
-- [ ] T052 [P] Verify the feature diagrams in `specs/002-mvp-import-reconcile/diagrams/` still match the implemented behavior
+- [X] T050 [P] Add privacy and full-value masking tests for output and logs in `tests/test_cli.py`
+- [X] T051 [P] Update CLI documentation and `README.md` for `import` and `reconcile`
+- [X] T052 [P] Verify the feature diagrams in `specs/002-mvp-import-reconcile/diagrams/` still match the implemented behavior
 - [ ] T053 Run the quickstart scenarios in `specs/002-mvp-import-reconcile/quickstart.md`
 - [ ] T054 Run `bash scripts/pre_commit_checks.sh`
 - [ ] T055 Run `bash scripts/pre_push_checks.sh`

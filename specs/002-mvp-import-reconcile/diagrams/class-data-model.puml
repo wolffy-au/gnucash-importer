@@ -51,10 +51,10 @@ class DuplicateResult {
 class ReconciliationResult {
   account : str
   opening_book : Decimal
-  opening_bank : Decimal
+  opening_bank : Decimal | None
   closing_book : Decimal
-  closing_bank : Decimal
-  difference : Decimal
+  closing_bank : Decimal | None
+  difference : Decimal | None
   preexisting_difference : Decimal | None
   introduced_difference : Decimal | None
   status : ReconciliationStatus
@@ -64,7 +64,7 @@ class ImportBatch {
   exports : list[str]
   new_rows : list[IncomingRow]
   accepted_possible_duplicates : list[IncomingRow]
-  transactions : list[ExistingTransaction]
+  transactions : list[IncomingRow]
   backup_path : str
 }
 
@@ -83,7 +83,7 @@ DuplicateResult "1" --> "1" DuplicateClassification : classification >
 DuplicateResult "0..1" --> "0..*" ExistingSplit : matched_splits >
 ImportBatch "1" --> "0..*" IncomingRow : new_rows >
 ImportBatch "1" --> "0..*" IncomingRow : accepted_possible_duplicates >
-ImportBatch "1" --> "0..*" ExistingTransaction : transactions >
+ImportBatch "1" --> "0..*" IncomingRow : transactions >
 ReconciliationResult "1" --> "1" ReconciliationStatus : status >
 WriteDecision "1" --> "0..1" ImportBatch : evidence for >
 @enduml

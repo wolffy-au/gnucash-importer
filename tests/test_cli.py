@@ -687,6 +687,126 @@ def test_reconcile_apply_marks_only_the_tool_imported_split(
     assert opening_split.reconciled_state == "n"
 
 
+LONG_ONLINE_ID = "SERIALNUMBER7890"
+
+
+def test_import_preview_masks_an_online_id_that_has_a_real_value(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A matched split's online_id is truncated to its last 4 characters, not just the "n/a"
+
+    case `test_import_preview_never_prints_more_than_the_last_4_of_an_online_id` covers: this
+    gives the book fixture's Home Loan split a real bank id (via a prior `import --apply`),
+    then matches a second row against it as a possible duplicate (FR-008)."""
+    first = tmp_path / "apply-with-online-id.csv"
+    first.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,{LONG_ONLINE_ID}\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(first), "--book", str(book_path), "--apply"]) == 0
+    capsys.readouterr()
+    second = tmp_path / "preview-possible-duplicate.csv"
+    second.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},11/11/2026,Different Narrative,50.00,,-100.00,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(second), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "POSSIBLE_DUPLICATE: 1" in out
+    assert "online_id …7890" in out
+    assert LONG_ONLINE_ID not in out
+    assert "SERIALNUMBER" not in out
+
+
+def test_reconciliation_preview_account_label_is_the_book_account_path_not_a_bank_number(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The reconciliation preview labels each row with `account.full_name`, the account's
+
+    GnuCash chart-of-accounts path (e.g. "Liabilities:Home Loan"); this is the user's own
+    account naming, not a bank account number, so FR-008's masking does not apply to it."""
+    export = tmp_path / "reconcile-preview-label.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Liabilities:Home Loan: AGREE, difference 0.00" in out
+
+
+FIXTURE_GUIDS = [
+    pb.EVERYDAY_GUID,
+    pb.BILLS_GUID,
+    pb.HOME_LOAN_GUID,
+    pb.OLD_SAVINGS_GUID,
+    pb.SPARE_GUID,
+    pb.SHARES_GUID,
+    pb.LOT_GUID,
+    pb.IMBALANCE_GUID,
+    pb.DELETED_GUID,
+]
+
+
+def test_no_full_account_guid_leaks_across_import_and_reconcile_commands(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No known fixture account GUID ever reaches stdout across a run that exercises
+
+    duplicate detection, reconciliation preview, apply and the reconcile command."""
+    export = _duplicate_preview_export(tmp_path)
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    for guid in FIXTURE_GUIDS:
+        assert guid not in out
+
+    apply_export = tmp_path / "apply-clean.csv"
+    apply_export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,SER1\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(apply_export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    for guid in FIXTURE_GUIDS:
+        assert guid not in out
+
+    assert main(["reconcile", str(apply_export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    for guid in FIXTURE_GUIDS:
+        assert guid not in out
+
+
+def test_no_full_account_guid_or_online_id_is_logged(
+    book_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """DEBUG log records from an `import`/`reconcile` run never carry a full account GUID or
+
+    a full online_id, matching the FR-008/contracts/cli.md output-privacy guarantee for log
+    output as well as stdout."""
+    caplog.set_level(logging.DEBUG)
+    export = tmp_path / "logged-apply.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,{LONG_ONLINE_ID}\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    capsys.readouterr()
+    main(["reconcile", str(export), "--book", str(book_path), "--apply"])
+    capsys.readouterr()
+    logged = "\n".join(record.getMessage() for record in caplog.records)
+    for guid in FIXTURE_GUIDS:
+        assert guid not in logged
+    assert LONG_ONLINE_ID not in logged
+
+
 def test_reconcile_never_marks_a_possible_duplicate(
     book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

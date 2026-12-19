@@ -36,6 +36,7 @@ Tests ..> Fixtures : uses synthetic data
 book ..> defusedxml
 duplicate ..> Stdlib
 reconcile ..> Stdlib
+reconcile ..> duplicate : BANK_ID_MATCH_REASON
 
 note bottom of import_write
   Minimal text-splice writer (D-001):

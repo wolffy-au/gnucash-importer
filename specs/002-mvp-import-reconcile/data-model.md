@@ -45,10 +45,11 @@ business level; this one is the implementation contract. Source:
 
 - `account`: mapped GnuCash account
 - `opening_book`: opening book balance
-- `opening_bank`: opening bank balance
+- `opening_bank`: opening bank balance, or none when the export's format carries no balance
+  column (`status` is then `UNAVAILABLE`)
 - `closing_book`: closing book balance
-- `closing_bank`: closing bank balance
-- `difference`: exact Decimal difference
+- `closing_bank`: closing bank balance, or none under the same `UNAVAILABLE` condition
+- `difference`: exact Decimal difference, or none when `status` is `UNAVAILABLE`
 - `preexisting_difference`: prior mismatch, if any
 - `introduced_difference`: mismatch introduced by proposed new rows
 - `status`: `AGREE`, `MISMATCH`, or `UNAVAILABLE`
@@ -58,7 +59,8 @@ business level; this one is the implementation contract. Source:
 - `exports`: source export paths
 - `new_rows`: rows that will be written
 - `accepted_possible_duplicates`: possible duplicates explicitly accepted
-- `transactions`: written transaction records
+- `transactions`: the rows actually written (`IncomingRow`s), in write order; empty when
+  there was nothing to write
 - `backup_path`: original-book backup
 
 ## WriteDecision
