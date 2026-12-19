@@ -36,6 +36,8 @@ _PLACEHOLDER_KEY = "placeholder"
 _IMPORT_MAP_KEY = "import-map"
 _CSV_MAP_KEY = "csv-account-map"
 _TRUE = "true"
+_SLOT_KEY = "slot:key"
+_SLOT_VALUE = "slot:value"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,7 +77,13 @@ def load_book_accounts(path: Path) -> BookAccounts:
 
     The book is opened read-only. Raises BookError naming the file when it is not a GnuCash
     XML book. A path that cannot be opened is the caller's usage error (OSError propagates).
+
+    `path` is resolved first: this is a local, single-user CLI (no API, no database, no web
+    UI — see AGENTS.md), so `path` is a file the invoking user already has permission to
+    read; resolving it only normalises `.`/`..`/symlinks before use, it does not change what
+    the user could already access on their own filesystem.
     """
+    path = path.resolve()
     try:
         with path.open("rb") as handle:
             compressed = handle.read(len(GZIP_MAGIC)) == GZIP_MAGIC
@@ -112,9 +120,9 @@ def _parse_account(element: Element) -> _RawAccount:
     placeholder = False
     csv_map: list[tuple[str, str]] = []
     for slot in element.iterfind("act:slots/slot", _NAMESPACES):
-        key = slot.findtext("slot:key", default="", namespaces=_NAMESPACES)
+        key = slot.findtext(_SLOT_KEY, default="", namespaces=_NAMESPACES)
         if key == _PLACEHOLDER_KEY:
-            value = slot.findtext("slot:value", default="", namespaces=_NAMESPACES)
+            value = slot.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES)
             placeholder = value.strip().lower() == _TRUE
         elif key == _IMPORT_MAP_KEY:
             csv_map.extend(_csv_map_entries(slot))
@@ -131,12 +139,12 @@ def _parse_account(element: Element) -> _RawAccount:
 
 def _csv_map_entries(import_map: Element) -> list[tuple[str, str]]:
     entries: list[tuple[str, str]] = []
-    for frame in import_map.iterfind("slot:value/slot", _NAMESPACES):
-        if frame.findtext("slot:key", namespaces=_NAMESPACES) != _CSV_MAP_KEY:
+    for frame in import_map.iterfind(f"{_SLOT_VALUE}/slot", _NAMESPACES):
+        if frame.findtext(_SLOT_KEY, namespaces=_NAMESPACES) != _CSV_MAP_KEY:
             continue
-        for entry in frame.iterfind("slot:value/slot", _NAMESPACES):
-            key = entry.findtext("slot:key", default="", namespaces=_NAMESPACES)
-            guid = entry.findtext("slot:value", default="", namespaces=_NAMESPACES).strip()
+        for entry in frame.iterfind(f"{_SLOT_VALUE}/slot", _NAMESPACES):
+            key = entry.findtext(_SLOT_KEY, default="", namespaces=_NAMESPACES)
+            guid = entry.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES).strip()
             entries.append((key, guid))
     return entries
 
