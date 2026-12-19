@@ -3,11 +3,13 @@
 import argparse
 import logging
 import sys
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from gnucash_importer.book import load_book_accounts
+from gnucash_importer.book import load_book_accounts, load_existing_transactions
+from gnucash_importer.duplicate import detect_duplicates
 from gnucash_importer.errors import EXIT_OK, EXIT_USAGE, DataError, Problem, UsageError
 from gnucash_importer.mapping import (
     ACCOUNT_OPTION,
@@ -15,6 +17,7 @@ from gnucash_importer.mapping import (
     resolve_account,
     resolve_named,
 )
+from gnucash_importer.models import DuplicateClassification, DuplicateResult
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
 from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
 from gnucash_importer.summary import AccountSummary, RunResult, account_label, summarise
@@ -69,9 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
     import_command.add_argument(ACCOUNT_OPTION, dest="account", metavar="FULL:ACCOUNT:NAME")
     import_command.add_argument("--apply", action="store_true", help="write the import")
     import_command.add_argument(
-        "--accept-possible-duplicates",
-        action="store_true",
-        help="allow explicitly accepted possible duplicates to be included",
+        "--accept-possible-duplicate",
+        action="append",
+        default=[],
+        metavar="SOURCE_FILE:LINE",
+        help="accept one possible duplicate reported at this source file and line; repeatable",
     )
     reconcile = commands.add_parser(
         "reconcile",
@@ -83,6 +88,13 @@ def build_parser() -> argparse.ArgumentParser:
     reconcile.add_argument("--format", dest="format_name", metavar="NAME")
     reconcile.add_argument(ACCOUNT_OPTION, dest="account", metavar="FULL:ACCOUNT:NAME")
     reconcile.add_argument("--apply", action="store_true", help="mark matched imported splits")
+    reconcile.add_argument(
+        "--accept-possible-duplicate",
+        action="append",
+        default=[],
+        metavar="SOURCE_FILE:LINE",
+        help="accept one possible duplicate reported at this source file and line; repeatable",
+    )
     return parser
 
 
@@ -112,6 +124,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     except DataError as error:
         print_problems(error, sys.stderr)
         return error.exit_code
+    if args.command == "import":
+        try:
+            duplicates = detect_duplicates(result.records, load_existing_transactions(args.book))
+            _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
+        except UsageError as error:
+            print(f"{parser.prog}: error: {error}", file=sys.stderr)
+            return error.exit_code
+        print_result(result, len(args.exports), sys.stdout)
+        print_duplicate_preview(duplicates, sys.stdout)
+        return EXIT_OK
     print_result(result, len(args.exports), sys.stdout)
     return EXIT_OK
 
@@ -278,3 +300,68 @@ def _summary_cells(summary: AccountSummary) -> tuple[str, ...]:
 
 def _money(value: object) -> str:
     return NOT_AVAILABLE if value is None else format(value, "f")
+
+
+def _mask_tail(value: str | None) -> str:
+    """Mask an online_id or similar bank identifier, keeping only its last 4 characters."""
+    return NOT_AVAILABLE if not value else f"{ELLIPSIS}{value[-4:]}"
+
+
+def _parse_accept_target(value: str) -> tuple[Path, int]:
+    file_part, _, line_part = value.rpartition(":")
+    if not file_part or not line_part.isdigit():
+        raise UsageError(f"--accept-possible-duplicate: expected SOURCE_FILE:LINE, got {value!r}")
+    return Path(file_part), int(line_part)
+
+
+def _accepted_duplicate_targets(
+    accepted: Sequence[str], duplicates: Sequence[DuplicateResult]
+) -> frozenset[tuple[Path, int]]:
+    """Validate each `--accept-possible-duplicate` target against this run's possible duplicates.
+
+    Raises UsageError (exit 2) for a target that does not match a possible duplicate the run
+    just reported (contracts/cli.md).
+    """
+    possible_targets = {
+        (result.incoming.source_file, result.incoming.source_line)
+        for result in duplicates
+        if result.classification is DuplicateClassification.POSSIBLE_DUPLICATE
+    }
+    targets = frozenset(_parse_accept_target(value) for value in accepted)
+    for file, line in targets:
+        if (file, line) not in possible_targets:
+            raise UsageError(
+                f"--accept-possible-duplicate {file}:{line} does not match a possible "
+                "duplicate reported by this run"
+            )
+    return targets
+
+
+def print_duplicate_preview(duplicates: Sequence[DuplicateResult], out: TextIO) -> None:
+    """Print per-classification counts, then each possible duplicate's source file and line.
+
+    Account numbers never appear beyond ImportedTransaction.last4; a matched split's online_id
+    is masked to its last 4 characters (contracts/cli.md, FR-008).
+    """
+    print(file=out)
+    counts = Counter(result.classification for result in duplicates)
+    for classification in DuplicateClassification:
+        print(f"{classification.value}: {counts.get(classification, 0)}", file=out)
+    possible = [
+        result
+        for result in duplicates
+        if result.classification is DuplicateClassification.POSSIBLE_DUPLICATE
+    ]
+    if not possible:
+        return
+    print(file=out)
+    print("Possible duplicates (accept with --accept-possible-duplicate FILE:LINE):", file=out)
+    for result in possible:
+        row = result.incoming
+        matched = result.matched_splits[0] if result.matched_splits else None
+        online_id = _mask_tail(matched.online_id if matched else None)
+        print(
+            f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
+            f"{format(row.amount, 'f')}  {row.narrative}  online_id {online_id}",
+            file=out,
+        )

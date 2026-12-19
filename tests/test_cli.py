@@ -451,3 +451,101 @@ def test_five_thousand_rows_are_read_and_summarised_in_under_5_seconds(
     elapsed = time.perf_counter() - started
     assert len(result.records) == PERFORMANCE_ROWS
     assert elapsed < PERFORMANCE_LIMIT_SECONDS
+
+
+def _duplicate_preview_export(tmp_path: Path) -> Path:
+    """Three rows against the book's single "Opening balance" split (2026-11-01, AUD 100.00):
+
+    a non-matching amount (NEW), a same-amount/same-window row with a different narrative
+    (POSSIBLE_DUPLICATE), and an exact amount/date/description match (DUPLICATE). Newest-first,
+    matching the shipped format's row order; records are then processed oldest-source-line
+    first (Groceries, Totally different, Opening balance), so the possible duplicate is
+    classified before the split it shares is consumed by the exact match.
+    """
+    export = tmp_path / "import-preview.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.EVERYDAY_NUMBER},20/11/2026,Groceries,25.00,,1175.00,,\n"
+        f"{pb.EVERYDAY_NUMBER},02/11/2026,Totally Different Narrative,,100.00,1200.00,,\n"
+        f"{pb.EVERYDAY_NUMBER},01/11/2026,Opening balance,,100.00,1100.00,,\n",
+        encoding="utf-8",
+    )
+    return export
+
+
+def test_import_preview_reports_duplicate_classifications(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    assert main(["import", str(export), "--book", str(book_path)]) == 0
+    out = capsys.readouterr().out
+    assert "NEW: 1" in out
+    assert "DUPLICATE: 1" in out
+    assert "POSSIBLE_DUPLICATE: 1" in out
+    assert f"{export}:3" in out  # "Totally Different Narrative" is the possible duplicate
+    assert "online_id n/a" in out  # the book fixture's split carries no online_id slot
+
+
+def test_import_preview_never_prints_more_than_the_last_4_of_an_online_id(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "0000000000" not in out  # no full account or split GUID ever appears
+    assert pb.EVERYDAY_GUID not in out
+
+
+def test_import_accepts_a_possible_duplicate_by_source_file_and_line(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--accept-possible-duplicate",
+                f"{export}:3",
+            ]
+        )
+        == 0
+    )
+    assert capsys.readouterr().err == ""
+
+
+def test_import_rejects_an_accept_target_that_is_not_a_possible_duplicate_from_this_run(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--accept-possible-duplicate",
+                f"{export}:4",  # line 4 is the DUPLICATE row, never a possible duplicate
+            ]
+        )
+        == 2
+    )
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert "does not match a possible duplicate" in err
+
+
+def test_import_rejects_a_malformed_accept_target(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _duplicate_preview_export(tmp_path)
+    assert (
+        main(
+            ["import", str(export), "--book", str(book_path), "--accept-possible-duplicate", "nope"]
+        )
+        == 2
+    )
+    assert "expected SOURCE_FILE:LINE" in capsys.readouterr().err

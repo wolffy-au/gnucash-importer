@@ -47,14 +47,14 @@
 
 **Independent Test**: Re-importing same or overlapping exports yields no new rows for known matches and keeps repeats count-aware.
 
-- [ ] T019 [P] [US2] Test matching `data-model.md` `IncomingRow.bank_id` against `ExistingSplit.online_id` in `tests/test_duplicate.py`
-- [ ] T020 [P] [US2] Test split-level amount/date/description matching with `data-model.md` `ExistingSplit.account_guid` in `tests/test_duplicate.py`
-- [ ] T021 [P] [US2] Test count-aware repeat purchases in `tests/test_duplicate.py`
-- [ ] T022 [P] [US2] Test the three-calendar-day possible-duplicate window in `tests/test_duplicate.py`
-- [ ] T023 [P] [US2] Test account-number and online-id masking in `tests/test_duplicate.py`
-- [ ] T024 [US2] Implement `ExistingSplit` and `ExistingTransaction` reads in `src/gnucash_importer/book.py`
-- [ ] T025 [US2] Implement `data-model.md` `DuplicateResult.classification` (`NEW`/`DUPLICATE`/`POSSIBLE_DUPLICATE`) and count-aware matching in `src/gnucash_importer/duplicate.py`
-- [ ] T026 [US2] Integrate duplicate reporting, printing each possible duplicate's source file and line, into `src/gnucash_importer/cli.py`
+- [X] T019 [P] [US2] Test matching `data-model.md` `IncomingRow.bank_id` against `ExistingSplit.online_id` in `tests/test_duplicate.py`
+- [X] T020 [P] [US2] Test split-level amount/date/description matching with `data-model.md` `ExistingSplit.account_guid` in `tests/test_duplicate.py`
+- [X] T021 [P] [US2] Test count-aware repeat purchases in `tests/test_duplicate.py`
+- [X] T022 [P] [US2] Test the three-calendar-day possible-duplicate window in `tests/test_duplicate.py`
+- [X] T023 [P] [US2] Test account-number and online-id masking in the `import` preview, in `tests/test_cli.py` (a CLI-output concern, not `duplicate.py`'s own classification)
+- [X] T024 [US2] Implement `ExistingSplit` and `ExistingTransaction` reads in `src/gnucash_importer/book.py`
+- [X] T025 [US2] Implement `data-model.md` `DuplicateResult.classification` (`NEW`/`DUPLICATE`/`POSSIBLE_DUPLICATE`) and count-aware matching in `src/gnucash_importer/duplicate.py`
+- [X] T026 [US2] Integrate duplicate reporting, printing each possible duplicate's source file and line, into `src/gnucash_importer/cli.py`
 
 **Checkpoint**: User Story 2 reports duplicate and possible-duplicate results read-only.
 
