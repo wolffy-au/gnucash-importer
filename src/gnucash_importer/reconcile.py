@@ -1,10 +1,21 @@
 """Per-account reconciliation for proposed GnuCash imports.
 
-INCOMPLETE (tracked for the User Story 3 task, not fixed here): `opening_book` is never
-actually computed from `existing` and stays zero; FR-009 requires both an opening and a
-closing book balance at the export window's edges, not just a closing one.
+Two book snapshots are compared against the bank's own opening and closing balances
+(data-model.md `ReconciliationResult`):
+
+- `opening_book`/`opening_bank`: the book's and the bank's balance just before the export
+  window starts, neither touched by the proposed new rows. A mismatch here existed before
+  this import (FR-011, D-003) and is reported as `preexisting_difference`.
+- `closing_book`/`closing_bank`: the book's balance at the export's final date, plus the
+  proposed new rows (FR-009's "book-plus-new-row balance"), against the bank's balance at
+  that same date. Its mismatch is `difference`, the one FR-010/FR-011 blocks `--apply` on.
+
+`introduced_difference` is how much worse (or better) the import's own rows make the account:
+`difference - preexisting_difference`. Per FR-011, apply may proceed when this is zero even
+if `preexisting_difference` is not.
 """
 
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 
@@ -13,65 +24,68 @@ from gnucash_importer.models import (
     ExistingTransaction,
     ImportedTransaction,
     ReconciliationResult,
+    ReconciliationStatus,
 )
 
-UNAVAILABLE = "UNAVAILABLE"
-AGREE = "AGREE"
-MISMATCH = "MISMATCH"
+
+def _book_balance(
+    existing: Sequence[ExistingTransaction],
+    account: BookAccount,
+    *,
+    before: date | None,
+    through: date | None,
+) -> Decimal:
+    """Sum this account's existing splits dated strictly before `before`, or up to `through`.
+
+    Exactly one of `before`/`through` is given. Transactions dated after the export window's
+    final date never contribute to either snapshot (spec.md User Story 3, Acceptance Scenario 3).
+    """
+    total = Decimal("0")
+    for transaction in existing:
+        if before is not None and transaction.date >= before:
+            continue
+        if through is not None and transaction.date > through:
+            continue
+        for split in transaction.splits:
+            if split.account_guid == account.guid:
+                total += split.amount
+    return total
 
 
 def reconcile_account(
     account: BookAccount,
-    existing: tuple[ExistingTransaction, ...],
-    incoming: tuple[ImportedTransaction, ...],
+    existing: Sequence[ExistingTransaction],
+    incoming: Sequence[ImportedTransaction],
     *,
     opening_bank: Decimal | None,
     closing_bank: Decimal | None,
+    export_start_date: date,
     export_end_date: date,
 ) -> ReconciliationResult:
     """Reconcile one mapped account against the export window."""
-    opening_book = Decimal("0")
-    closing_book = Decimal("0")
-    for transaction in existing:
-        for split in transaction.splits:
-            if split.account_guid != account.guid:
-                continue
-            if transaction.date <= export_end_date:
-                closing_book += split.amount
-
-    for row in incoming:
-        if row.account.guid == account.guid:
-            closing_book += row.amount
+    opening_book = _book_balance(existing, account, before=export_start_date, through=None)
+    closing_book_only = _book_balance(existing, account, before=None, through=export_end_date)
+    new_rows_total = sum(
+        (row.amount for row in incoming if row.account.guid == account.guid), Decimal("0")
+    )
+    closing_book = closing_book_only + new_rows_total
 
     if opening_bank is None or closing_bank is None:
-        status = UNAVAILABLE
-        difference = None
-    else:
-        difference = closing_book - closing_bank
-        status = AGREE if difference == 0 else MISMATCH
-
-    preexisting = (
-        sum(
-            (
-                split.amount
-                for transaction in existing
-                for split in transaction.splits
-                if split.account_guid == account.guid and transaction.date <= export_end_date
-            ),
-            Decimal("0"),
+        return ReconciliationResult(
+            account=account,
+            opening_book=opening_book,
+            opening_bank=opening_bank,
+            closing_book=closing_book,
+            closing_bank=closing_bank,
+            difference=None,
+            preexisting_difference=None,
+            introduced_difference=None,
+            status=ReconciliationStatus.UNAVAILABLE,
         )
-        - (closing_bank or Decimal("0"))
-        if closing_bank is not None
-        else None
-    )
-    introduced = (
-        sum(
-            (row.amount for row in incoming if row.account.guid == account.guid),
-            Decimal("0"),
-        )
-        if closing_bank is not None
-        else None
-    )
+    difference = closing_book - closing_bank
+    preexisting_difference = opening_book - opening_bank
+    introduced_difference = difference - preexisting_difference
+    status = ReconciliationStatus.AGREE if difference == 0 else ReconciliationStatus.MISMATCH
     return ReconciliationResult(
         account=account,
         opening_book=opening_book,
@@ -79,7 +93,7 @@ def reconcile_account(
         closing_book=closing_book,
         closing_bank=closing_bank,
         difference=difference,
-        preexisting_difference=preexisting,
-        introduced_difference=introduced,
+        preexisting_difference=preexisting_difference,
+        introduced_difference=introduced_difference,
         status=status,
     )

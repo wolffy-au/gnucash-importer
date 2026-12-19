@@ -78,6 +78,14 @@ class DuplicateResult:
     reason: str = ""
 
 
+class ReconciliationStatus(StrEnum):
+    """Whether a reconciled account agrees with the bank, mismatches, or cannot be checked."""
+
+    AGREE = "AGREE"
+    MISMATCH = "MISMATCH"
+    UNAVAILABLE = "UNAVAILABLE"
+
+
 @dataclass(frozen=True, slots=True)
 class ReconciliationResult:
     """Opening and closing reconciliation for one account."""
@@ -90,7 +98,7 @@ class ReconciliationResult:
     difference: Decimal | None
     preexisting_difference: Decimal | None
     introduced_difference: Decimal | None
-    status: str
+    status: ReconciliationStatus
 
 
 @dataclass(frozen=True, slots=True)
