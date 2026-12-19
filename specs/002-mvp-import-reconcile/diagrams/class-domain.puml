@@ -1,0 +1,68 @@
+@startuml class-domain
+title Conceptual model - MVP import and reconcile entities
+hide methods
+skinparam classAttributeIconSize 0
+
+class "GnuCash account" as Account {
+  guid
+  full name
+  account code
+  placeholder
+}
+class "Existing split" as ExistingSplit {
+  guid
+  account guid
+  amount
+  reconciled state
+  reconciled date
+  online_id
+}
+class "Existing transaction" as ExistingTransaction {
+  guid
+  date
+  description
+  splits
+}
+class "Incoming row" as IncomingRow {
+  mapped account
+  date
+  amount
+  description
+  bank_id
+  source file + line
+}
+class "Duplicate result" as DuplicateResult {
+  new / duplicate / possible
+  matched split
+  count-aware
+}
+class "Reconciliation result" as ReconciliationResult {
+  opening book / bank
+  closing book / bank
+  preexisting difference
+  introduced difference
+  agree / mismatch / unavailable
+}
+class "Import batch" as ImportBatch {
+  source exports
+  accepted new rows
+  bank online_id
+  traceability
+}
+class "Write decision" as WriteDecision {
+  selected implementation
+  plain/gzip round trip
+  unrelated data preserved
+  gnewcash dependency
+}
+
+ExistingTransaction "1" *-- "1..*" ExistingSplit : contains >
+ExistingSplit "1" --> "1" Account : belongs to >
+IncomingRow "1" --> "1" Account : maps to >
+IncomingRow "1" --> "1" DuplicateResult : classified as >
+DuplicateResult "0..1" --> "1" ExistingSplit : matches >
+IncomingRow "0..*" --> "1" ImportBatch : may enter >
+Account "1" --> "0..*" ReconciliationResult : reconciles >
+ImportBatch "1" --> "1" ReconciliationResult : post-write check >
+WriteDecision "1" --> "1" ImportBatch : implementation evidence >
+@enduml

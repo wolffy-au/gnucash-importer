@@ -1,0 +1,42 @@
+@startuml activity-import-flow
+title MVP import and reconciliation activity (issues #12-#15)
+start
+:Read export and GnuCash book;
+:Map rows to accounts;
+:Classify each row;
+if (Any validation or\nbalance errors?) then (yes)
+  :Report every collected error; <<#pink>>
+  stop
+else (no)
+  if (Dry-run preview?) then (yes)
+    :Report new, duplicate and
+    possible-duplicate rows; <<#palegreen>>
+    stop
+  else (apply)
+    if (GnuCash lock?) then (yes)
+      :Refuse apply (no bytes changed); <<#pink>>
+      stop
+    elseif (Proposed import introduces\nan additional mismatch?) then (yes)
+      :Refuse apply (no bytes changed); <<#pink>>
+      stop
+    else (no)
+      partition "Safe apply" {
+        :Back up the book;
+        :Atomically write only accepted new rows;
+        :Post opposite sides to Imbalance;
+        :Record import batch and bank online_id;
+        :Reconcile again;
+        if (Balances agree?) then (yes)
+          :Mark matched tool-imported
+          splits reconciled if requested;
+          :Report success; <<#palegreen>>
+        else (no)
+          :Leave written transactions in place;
+          :Report mismatch and failure; <<#pink>>
+        endif
+        stop
+      }
+    endif
+  endif
+endif
+@enduml

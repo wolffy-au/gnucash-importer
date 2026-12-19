@@ -1,0 +1,35 @@
+@startuml use-cases
+title MVP import and reconcile - use cases (issues #11-#15)
+left to right direction
+actor "User" as user
+database "GnuCash book\n(transactions, splits,\nreconciled state, online_id)" as book
+rectangle "gnucash-importer" {
+  usecase "Detect existing\ntransactions\n(issue #12, FR-001..FR-008)" as UCdupes
+  usecase "Reconcile opening\nand closing balances\n(issue #13, FR-009..FR-013)" as UCreconcile
+  usecase "Preview import\n(default, FR-014)" as UCpreview
+  usecase "Apply accepted\nnew rows\n(issue #14, FR-015..FR-022)" as UCapply
+  usecase "Mark tool-imported\nsplits reconciled\n(issue #15, FR-023..FR-024)" as UCmark
+  usecase "Record/write-path\nprototype decision\n(issue #11, FR-025..FR-026)" as UCwriter
+  usecase "Report possible duplicates\nand require acceptance\n(FR-006..FR-007)" as UCpossible
+  usecase "Refuse unsafe apply\n(lock or mismatch)" as UCrefuse
+}
+
+user --> UCpreview
+user --> UCapply
+user --> UCmark
+UCpreview ..> UCdupes : <<include>>
+UCpreview ..> UCreconcile : <<include>>
+UCapply ..> UCdupes : <<include>>
+UCapply ..> UCreconcile : <<include>>
+UCmark ..> UCreconcile : <<include>>
+UCdupes ..> UCpossible : <<include>>
+UCapply .> UCrefuse : <<extend>>\n[lock or mismatch]
+UCdupes --> book : reads
+UCwriter --> book : backup + atomic write
+UCmark --> book : reconciled state/date
+note right of UCpossible
+  No full account number or
+  online_id is shown: last 4
+  digits only (FR-008).
+end note
+@enduml

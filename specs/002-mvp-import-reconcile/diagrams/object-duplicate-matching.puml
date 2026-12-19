@@ -1,0 +1,51 @@
+@startuml object-duplicate-matching
+title Duplicate matching examples - split level and count aware
+
+object "Incoming row 1" as i1 {
+  account = Everyday
+  amount = -25.00
+  date = 2026-12-12
+  description = "Grocery"
+  bank_id = "tx-100"
+}
+object "Incoming row 2" as i2 {
+  account = Everyday
+  amount = -25.00
+  date = 2026-12-12
+  description = "Grocery"
+  bank_id = "tx-101"
+}
+object "Existing split A" as a {
+  account = Everyday
+  amount = -25.00
+  online_id = "tx-100"
+  reconciled = n
+}
+object "Existing split B" as b {
+  account = Everyday
+  amount = -25.00
+  online_id = "tx-101"
+  reconciled = n
+}
+object "Incoming row 3" as i3 {
+  account = Everyday
+  amount = -18.00
+  date = 2026-12-14
+  description = "Corner shop"
+}
+object "Existing split C" as c {
+  account = Everyday
+  amount = -18.00
+  date = 2026-12-12
+  description = "Hand-entered grocery"
+}
+
+i1 --> a : online_id match\nconsumes A
+i2 --> b : online_id match\nconsumes B
+i3 ..> c : amount + date within 3 days,\ndescription differs
+note right of i3
+  Possible duplicate: never
+  written or reconciled without
+  explicit acceptance.
+end note
+@enduml
