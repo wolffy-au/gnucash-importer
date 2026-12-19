@@ -1,0 +1,51 @@
+# wiki/sources.yaml — declares what the wiki is built from.
+# Edit this file; everything else under wiki/ is generated.
+topics:
+  - name: overview
+    title: Project Overview
+    description: What this CLI does, its scope, and how to run it.
+    sources:
+      - path: README.md
+      - path: SECURITY.md
+
+  - name: architecture
+    title: Architecture & Technical Design
+    description: Module layout, active technologies, and technical decisions.
+    sources:
+      - path: AGENTS.md
+      - path: specs/TECHNICAL.md
+      - path: src/gnucash_importer/*.py
+      - path: src/gnucash_importer/parsers/*.py
+
+  - name: development-workflow
+    title: Development Workflow
+    description: Branching, commits, gates, Spec Kit flow, and known environment quirks.
+    sources:
+      - path: AGENTS.md
+      - path: scripts/*.sh
+      - path: .specify/memory/constitution.md
+
+  - name: release-process
+    title: Release Process
+    description: How a release is cut, versioned, and published.
+    sources:
+      - path: RELEASE.md
+      - path: CHANGELOG.md
+
+  - name: feature-bank-csv-parser
+    title: "Feature: Bank CSV Parser (001)"
+    description: Spec, plan, data model, and tasks for the bank CSV parser feature.
+    sources:
+      - path: specs/001-bank-csv-parser/spec.md
+      - path: specs/001-bank-csv-parser/plan.md
+      - path: specs/001-bank-csv-parser/data-model.md
+      - path: specs/001-bank-csv-parser/research.md
+      - path: specs/001-bank-csv-parser/quickstart.md
+      - path: specs/001-bank-csv-parser/tasks.md
+
+  - name: agents-and-skills
+    title: Agents & Skills Catalog
+    description: What the tracked Claude Code agents and skills do and when they're dormant.
+    sources:
+      - path: .claude/agents/README.md
+      - path: .claude/skills/README.md
