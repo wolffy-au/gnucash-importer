@@ -20,9 +20,18 @@ from gnucash_importer.parsers.formats import ExportFormat, MoneyOut, SignedAmoun
 
 ENCODING = "utf-8-sig"  # strips a byte-order mark
 THOUSANDS_SEPARATOR = ","
-# An optional leading minus, digits (optionally grouped in thousands), optional decimals.
+# Digits (optionally grouped in thousands), optional decimals, after an optional leading
+# minus handled separately in _is_number: one combined regex was too complex (python:S5843).
 # ASCII digits only: Decimal would also accept other scripts' digits, "NaN" and exponents.
-_NUMBER = re.compile(r"-?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)", re.ASCII)
+_GROUPED = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", re.ASCII)
+_PLAIN = re.compile(r"\d+(?:\.\d+)?", re.ASCII)
+_LEADING_DOT = re.compile(r"\.\d+", re.ASCII)
+
+
+def _is_number(text: str) -> bool:
+    """Whether `text` is a signed, optionally thousands-grouped decimal amount."""
+    body = text.removeprefix("-")
+    return bool(_GROUPED.fullmatch(body) or _PLAIN.fullmatch(body) or _LEADING_DOT.fullmatch(body))
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,7 +225,7 @@ class _RowReader:
         if not text:
             self._problem(column, "is empty")
             return None
-        if not _NUMBER.fullmatch(text):
+        if not _is_number(text):
             self._problem(column, f'"{text}" is not a number')
             return None
         return Decimal(text.replace(THOUSANDS_SEPARATOR, ""))
