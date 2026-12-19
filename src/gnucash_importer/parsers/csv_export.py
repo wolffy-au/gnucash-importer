@@ -22,7 +22,7 @@ ENCODING = "utf-8-sig"  # strips a byte-order mark
 THOUSANDS_SEPARATOR = ","
 # An optional leading minus, digits (optionally grouped in thousands), optional decimals.
 # ASCII digits only: Decimal would also accept other scripts' digits, "NaN" and exponents.
-_NUMBER = re.compile(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?|-?\.[0-9]+")
+_NUMBER = re.compile(r"-?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)", re.ASCII)
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +98,10 @@ def read_export(path: Path, fmt: ExportFormat) -> ParsedExport:
 
 
 def _read_text(path: Path) -> str | Problem:
-    data = path.read_bytes()
+    # `path` is a bank export the local, single-user CLI's caller named on the command
+    # line (see AGENTS.md): resolving it only normalises `.`/`..`/symlinks, it does not
+    # grant access beyond what the invoking user already has.
+    data = path.resolve().read_bytes()
     try:
         return data.decode(ENCODING)
     except UnicodeDecodeError as error:
