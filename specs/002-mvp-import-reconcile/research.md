@@ -38,10 +38,11 @@ a library whose only other capability (full book read/write) this project does n
 - Keeping gnewcash unchanged and unused: rejected — no reason to keep a dependency neither the
   reader nor the writer touches.
 
-**Follow-up risk, not yet closed**: the inserted transaction hardcodes `CURRENCY:AUD` rather
-than reading the book's actual default commodity; a book in another currency would get a
-wrong `<trn:currency>`. This must be fixed before the writer is considered complete, tracked
-as new work for the User Story 4 implementation task (T043), not reopened here.
+**Follow-up risk, closed in T043**: the inserted transaction used to hardcode `CURRENCY:AUD`
+rather than reading the book's actual default commodity. `import_write._book_currency` now
+reuses the first `<trn:currency>` found in the book instead; a book with no transaction yet
+to read from still falls back to `CURRENCY:AUD`, which remains a real (documented, much
+narrower) risk for a brand-new, genuinely multi-currency book, not closed further here.
 
 ## Decision: duplicate matching
 

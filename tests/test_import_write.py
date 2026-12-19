@@ -5,6 +5,7 @@ the synthetic plain and gzip books (which hold lots, a price and a scheduled tra
 and prove every other byte of the book is unchanged.
 """
 
+import datetime
 import gzip
 from decimal import Decimal
 from pathlib import Path
@@ -13,8 +14,10 @@ import pytest
 
 from fixtures import parser_book as pb
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
-from gnucash_importer.import_write import apply_import
-from gnucash_importer.models import BookAccount, ImportedTransaction
+from gnucash_importer.duplicate import detect_duplicates
+from gnucash_importer.errors import UsageError
+from gnucash_importer.import_write import apply_batch, apply_import, backup_book
+from gnucash_importer.models import BookAccount, DuplicateClassification, ImportedTransaction
 
 EVERYDAY = BookAccount(
     guid=pb.EVERYDAY_GUID,
@@ -148,3 +151,146 @@ def test_no_new_rows_leaves_the_book_unchanged(tmp_path: Path) -> None:
     backup, data = apply_import(path, ())
     assert data == before
     assert path.read_bytes() == before
+
+
+def _custom_row(
+    account: BookAccount, *, source_file: Path, bank_id: str, narrative: str, day: int
+) -> ImportedTransaction:
+    return ImportedTransaction(
+        account=account,
+        last4="2333",
+        date=datetime.date(2026, 11, day),
+        amount=Decimal("-12.34"),
+        narrative=narrative,
+        bank_category=None,
+        bank_id=bank_id,
+        balance_after=None,
+        format_name="test",
+        source_file=source_file,
+        source_line=2,
+    )
+
+
+def test_apply_import_refuses_a_locked_book(tmp_path: Path) -> None:
+    """T036: a GnuCash lock marker blocks the write, and nothing is touched beforehand."""
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    before = path.read_bytes()
+    Path(f"{path}.lock").write_bytes(b"")
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+
+    with pytest.raises(UsageError):
+        apply_import(path, (row,))
+
+    assert path.read_bytes() == before
+
+
+def test_apply_batch_refuses_a_locked_book(tmp_path: Path) -> None:
+    """T036: apply_batch delegates the same lock check before writing anything."""
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    before = path.read_bytes()
+    Path(f"{path}.lock").write_bytes(b"")
+    row = _row(EVERYDAY, source_file=tmp_path / "export.csv")
+
+    with pytest.raises(UsageError):
+        apply_batch(path, exports=(), new_rows=(row,))
+
+    assert path.read_bytes() == before
+
+
+def test_backup_book_creates_distinct_sequential_backups(tmp_path: Path) -> None:
+    """T036: calling backup_book twice does not collide; each copy matches the original."""
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    original = path.read_bytes()
+
+    first = backup_book(path)
+    second = backup_book(path)
+
+    assert first != second
+    assert first.name == f"{path.name}.bak1"
+    assert second.name == f"{path.name}.bak2"
+    assert first.read_bytes() == original
+    assert second.read_bytes() == original
+
+
+def test_apply_batch_records_traceability_and_writes_balanced_transactions(
+    tmp_path: Path,
+) -> None:
+    """T037: apply_batch reports exports/new_rows/accepted_possible_duplicates/transactions.
+
+    Both the new row and the accepted possible duplicate get written, each as its own
+    balanced transaction against the Imbalance account.
+    """
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    before = path.read_bytes()
+    source_file = tmp_path / "export.csv"
+    new_row = _custom_row(
+        EVERYDAY, source_file=source_file, bank_id="BANKID-NEW", narrative="Groceries", day=10
+    )
+    duplicate_row = _custom_row(
+        EVERYDAY, source_file=source_file, bank_id="BANKID-DUP", narrative="Petrol", day=11
+    )
+    exports = (Path("some.csv"),)
+
+    batch = apply_batch(
+        path,
+        exports=exports,
+        new_rows=(new_row,),
+        accepted_possible_duplicates=(duplicate_row,),
+    )
+
+    assert batch.exports == exports
+    assert batch.new_rows == (new_row,)
+    assert batch.accepted_possible_duplicates == (duplicate_row,)
+    assert batch.transactions == (new_row, duplicate_row)
+    assert batch.backup_path is not None
+    assert batch.backup_path.exists()
+    assert batch.backup_path.read_bytes() == before
+
+    transactions = load_existing_transactions(path)
+    written = [t for t in transactions if t.description in ("Groceries", "Petrol")]
+    assert len(written) == 2, "both rows were written as their own transaction"
+    for transaction in written:
+        assert sum((split.amount for split in transaction.splits), Decimal("0")) == Decimal("0"), (
+            "each written transaction balances on its own via the Imbalance split"
+        )
+
+
+def test_apply_batch_with_nothing_to_write_touches_nothing(tmp_path: Path) -> None:
+    """T037: an empty batch leaves transactions empty, backup_path None, book untouched."""
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    before = path.read_bytes()
+
+    batch = apply_batch(path, exports=(), new_rows=(), accepted_possible_duplicates=())
+
+    assert batch.transactions == ()
+    assert batch.backup_path is None
+    assert path.read_bytes() == before
+    assert not Path(f"{path}.bak1").exists(), "no backup was created when nothing was written"
+
+
+def test_apply_batch_then_rerun_detects_the_same_row_as_duplicate(tmp_path: Path) -> None:
+    """T040: a second run against the reloaded book classifies the same row as DUPLICATE."""
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    row = _custom_row(
+        EVERYDAY,
+        source_file=tmp_path / "export.csv",
+        bank_id="BANKID-IDEMPOTENT",
+        narrative="Subscription",
+        day=12,
+    )
+
+    apply_batch(path, exports=(), new_rows=(row,))
+
+    existing = load_existing_transactions(path)
+    written_split = next(
+        split
+        for transaction in existing
+        for split in transaction.splits
+        if split.account_guid == EVERYDAY.guid and split.online_id == "BANKID-IDEMPOTENT"
+    )
+    assert written_split.online_id == "BANKID-IDEMPOTENT"
+
+    results = detect_duplicates((row,), existing)
+
+    assert len(results) == 1
+    assert results[0].classification == DuplicateClassification.DUPLICATE

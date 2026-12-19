@@ -11,9 +11,10 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 from gnucash_importer.errors import UsageError
-from gnucash_importer.models import ImportedTransaction
+from gnucash_importer.models import ImportBatch, ImportedTransaction
 
 GZIP_MAGIC = b"\x1f\x8b"
+DEFAULT_CURRENCY = ("CURRENCY", "AUD")
 
 
 def _guid() -> str:
@@ -87,13 +88,33 @@ def _read_xml(path: Path) -> str:
     return raw.decode("utf-8")
 
 
-def _transaction_xml(row: ImportedTransaction, imbalance_guid: str) -> str:
+def _book_currency(xml: str) -> tuple[str, str]:
+    """The space and id of the first transaction currency found in the book.
+
+    Every transaction carries its own `<trn:currency>`; reusing the first one found is a
+    reasonable default for a single-currency book. Falls back to AUD only when the book has
+    no transaction yet to read a currency from (research.md: "Follow-up risk, not yet closed"
+    for a true multi-currency book, where no single currency is necessarily right).
+    """
+    match = re.search(
+        r"<trn:currency>\s*<cmdty:space>([^<]+)</cmdty:space>\s*<cmdty:id>([^<]+)</cmdty:id>",
+        xml,
+    )
+    if match is None:
+        return DEFAULT_CURRENCY
+    return match.group(1), match.group(2)
+
+
+def _transaction_xml(
+    row: ImportedTransaction, imbalance_guid: str, currency: tuple[str, str]
+) -> str:
     transaction_guid = _guid()
     split_guid = _guid()
     imbalance_split_guid = _guid()
     date_text = row.date.isoformat()
     bank_amount = _fraction(row.amount)
     imbalance_amount = _fraction(-row.amount)
+    currency_space, currency_id = currency
     online_slot = ""
     if row.bank_id:
         online_slot = (
@@ -108,8 +129,8 @@ def _transaction_xml(row: ImportedTransaction, imbalance_guid: str) -> str:
         '<gnc:transaction version="2.0.0">\n'
         f'  <trn:id type="guid">{transaction_guid}</trn:id>\n'
         "  <trn:currency>\n"
-        "    <cmdty:space>CURRENCY</cmdty:space>\n"
-        "    <cmdty:id>AUD</cmdty:id>\n"
+        f"    <cmdty:space>{_xml_escape(currency_space)}</cmdty:space>\n"
+        f"    <cmdty:id>{_xml_escape(currency_id)}</cmdty:id>\n"
         "  </trn:currency>\n"
         "  <trn:date-posted>\n"
         f"    <ts:date>{date_text} 00:00:00 +0000</ts:date>\n"
@@ -159,7 +180,8 @@ def apply_import(path: Path, rows: tuple[ImportedTransaction, ...]) -> tuple[Pat
     raw = path.read_bytes()
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
-    insertion = "".join(_transaction_xml(row, imbalance_guid) for row in rows)
+    currency = _book_currency(xml)
+    insertion = "".join(_transaction_xml(row, imbalance_guid, currency) for row in rows)
     template = xml.find("<gnc:template-transactions>")
     closing = xml.find("</gnc:book>")
     position = template if template >= 0 else closing
@@ -214,3 +236,25 @@ def mark_imported_reconciled(
     backup = backup_book(path)
     atomic_replace(path, data)
     return backup, data
+
+
+def apply_batch(
+    path: Path,
+    exports: tuple[Path, ...],
+    new_rows: tuple[ImportedTransaction, ...],
+    accepted_possible_duplicates: tuple[ImportedTransaction, ...] = (),
+) -> ImportBatch:
+    """Write `new_rows` and the accepted possible duplicates, and record the batch's traceability.
+
+    `ImportBatch.transactions` and `.backup_path` stay empty/None when there was nothing to
+    write.
+    """
+    rows = new_rows + accepted_possible_duplicates
+    backup, _data = apply_import(path, rows)
+    return ImportBatch(
+        exports=exports,
+        new_rows=new_rows,
+        accepted_possible_duplicates=accepted_possible_duplicates,
+        transactions=rows,
+        backup_path=backup if rows else None,
+    )
