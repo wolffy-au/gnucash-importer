@@ -11,7 +11,15 @@ from typing import TextIO
 
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.duplicate import detect_duplicates
-from gnucash_importer.errors import EXIT_OK, EXIT_USAGE, DataError, Problem, UsageError
+from gnucash_importer.errors import (
+    EXIT_OK,
+    EXIT_RECONCILIATION,
+    EXIT_USAGE,
+    DataError,
+    Problem,
+    UsageError,
+)
+from gnucash_importer.import_write import apply_batch
 from gnucash_importer.mapping import (
     ACCOUNT_OPTION,
     AccountMapping,
@@ -21,6 +29,7 @@ from gnucash_importer.mapping import (
 from gnucash_importer.models import (
     DuplicateClassification,
     DuplicateResult,
+    ExistingTransaction,
     ImportedTransaction,
     ReconciliationResult,
     ReconciliationStatus,
@@ -133,39 +142,91 @@ def main(argv: Sequence[str] | None = None) -> int:
         print_problems(error, sys.stderr)
         return error.exit_code
     if args.command == "import":
-        if args.apply:
-            print(
-                f"{parser.prog}: error: --apply is not yet implemented (issue #14); "
-                "run without --apply to preview",
-                file=sys.stderr,
-            )
-            return EXIT_USAGE
-        try:
-            existing = load_existing_transactions(args.book)
-            duplicates = detect_duplicates(result.records, existing)
-            accepted = _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
-        except UsageError as error:
-            print(f"{parser.prog}: error: {error}", file=sys.stderr)
-            return error.exit_code
-        to_write = _rows_to_write(duplicates, accepted)
-        reconciliations = [
-            reconcile_account(
-                summary.account,
-                existing,
-                tuple(row for row in to_write if row.account.guid == summary.account.guid),
-                opening_bank=summary.opening_balance,
-                closing_bank=summary.closing_balance,
-                export_start_date=summary.earliest,
-                export_end_date=summary.latest,
-            )
-            for summary in result.summaries
-        ]
-        print_result(result, len(args.exports), sys.stdout)
-        print_duplicate_preview(duplicates, sys.stdout)
-        print_reconciliation_preview(reconciliations, sys.stdout)
-        return EXIT_OK
+        return _run_import(parser, args, result)
     print_result(result, len(args.exports), sys.stdout)
     return EXIT_OK
+
+
+def _run_import(
+    parser: argparse.ArgumentParser, args: argparse.Namespace, result: RunResult
+) -> int:
+    """Preview duplicates and reconciliation, then apply only when both allow it."""
+    try:
+        existing = load_existing_transactions(args.book)
+        duplicates = detect_duplicates(result.records, existing)
+        accepted = _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
+    except UsageError as error:
+        print(f"{parser.prog}: error: {error}", file=sys.stderr)
+        return error.exit_code
+    to_write = _rows_to_write(duplicates, accepted)
+    reconciliations = _reconcile_all(result.summaries, existing, to_write)
+    print_result(result, len(args.exports), sys.stdout)
+    print_duplicate_preview(duplicates, sys.stdout)
+    print_reconciliation_preview(reconciliations, sys.stdout)
+    if _blocking_mismatch(reconciliations):
+        print(
+            f"{parser.prog}: error: the proposed import would introduce a new reconciliation "
+            "mismatch (FR-011)",
+            file=sys.stderr,
+        )
+        return EXIT_RECONCILIATION
+    if not args.apply:
+        return EXIT_OK
+    new_rows = tuple(
+        r.incoming for r in duplicates if r.classification is DuplicateClassification.NEW
+    )
+    accepted_rows = tuple(
+        r.incoming
+        for r in duplicates
+        if (r.incoming.source_file, r.incoming.source_line) in accepted
+    )
+    try:
+        batch = apply_batch(args.book, tuple(args.exports), new_rows, accepted_rows)
+    except UsageError as error:
+        print(f"{parser.prog}: error: {error}", file=sys.stderr)
+        return error.exit_code
+    post_write = _reconcile_all(result.summaries, load_existing_transactions(args.book), ())
+    if _blocking_mismatch(post_write):
+        print(
+            f"{parser.prog}: error: post-write reconciliation mismatch; the written "
+            "transactions remain in the book (FR-022)",
+            file=sys.stderr,
+        )
+        return EXIT_RECONCILIATION
+    print(f"Wrote {len(batch.transactions)} transaction(s); backup at {batch.backup_path}")
+    return EXIT_OK
+
+
+def _reconcile_all(
+    summaries: Sequence[AccountSummary],
+    existing: Sequence[ExistingTransaction],
+    to_write: Sequence[ImportedTransaction],
+) -> list[ReconciliationResult]:
+    return [
+        reconcile_account(
+            summary.account,
+            existing,
+            tuple(row for row in to_write if row.account.guid == summary.account.guid),
+            opening_bank=summary.opening_balance,
+            closing_bank=summary.closing_balance,
+            export_start_date=summary.earliest,
+            export_end_date=summary.latest,
+        )
+        for summary in summaries
+    ]
+
+
+def _blocking_mismatch(reconciliations: Sequence[ReconciliationResult]) -> bool:
+    """Whether the proposed import introduces a mismatch that blocks `--apply` (FR-011, D-003).
+
+    A preexisting mismatch the import does not worsen never blocks; neither does an
+    unavailable check (no balance column in the format).
+    """
+    return any(
+        result.status is ReconciliationStatus.MISMATCH
+        and result.introduced_difference not in (None, Decimal("0"))
+        for result in reconciliations
+    )
 
 
 def read_exports(

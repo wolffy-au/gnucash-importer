@@ -108,6 +108,8 @@ class ImportBatch:
     exports: tuple[Path, ...]
     new_rows: tuple[ImportedTransaction, ...]
     accepted_possible_duplicates: tuple[ImportedTransaction, ...] = ()
+    transactions: tuple[ImportedTransaction, ...] = ()  # rows actually written, in write order
+    backup_path: Path | None = None  # the original book's backup; None when nothing was written
 
 
 @dataclass(frozen=True, slots=True)

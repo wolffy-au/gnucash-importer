@@ -477,7 +477,9 @@ def test_import_preview_reports_duplicate_classifications(
     book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     export = _duplicate_preview_export(tmp_path)
-    assert main(["import", str(export), "--book", str(book_path)]) == 0
+    # Exit 4: the unaccepted possible duplicate is a real export row the book does not have
+    # yet, so the book/bank balances disagree until it is written or accepted (FR-011).
+    assert main(["import", str(export), "--book", str(book_path)]) == 4
     out = capsys.readouterr().out
     assert "NEW: 1" in out
     assert "DUPLICATE: 1" in out
@@ -558,14 +560,27 @@ def test_import_rejects_a_malformed_accept_target(
     assert "expected SOURCE_FILE:LINE" in capsys.readouterr().err
 
 
-def test_import_apply_is_not_yet_implemented(
+def test_import_apply_writes_new_rows_and_reports_the_backup(
     book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    export = tmp_path / "apply-clean.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "Wrote 1 transaction(s); backup at" in out
+    backups = list(book_path.parent.glob(f"{book_path.name}.bak*"))
+    assert len(backups) == 1
+
+
+def test_import_apply_is_blocked_by_an_introduced_mismatch(book_path: Path, tmp_path: Path) -> None:
     export = _duplicate_preview_export(tmp_path)
-    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 2
-    out, err = capsys.readouterr()
-    assert out == ""
-    assert "--apply is not yet implemented" in err
+    before = book_path.read_bytes()
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 4
+    assert book_path.read_bytes() == before  # nothing written
 
 
 def test_import_preview_reports_reconciliation_agreement_and_mismatch(

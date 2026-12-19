@@ -84,16 +84,16 @@
 
 **Independent Test**: Apply changes the book only for valid new rows, preserves existing transactions, backs up atomically and is idempotent.
 
-- [ ] T034 [P] [US4] Test dry-run leaves a plain book unchanged in `tests/test_import_write.py`
-- [ ] T035 [P] [US4] Test dry-run leaves a gzip book unchanged in `tests/test_import_write.py`
-- [ ] T036 [P] [US4] Test lock-file refusal and backup creation in `tests/test_import_write.py`
-- [ ] T037 [P] [US4] Test balanced Imbalance posting and import-batch traceability in `tests/test_import_write.py`
-- [ ] T038 [P] [US4] Test that `--accept-possible-duplicate SOURCE_FILE:LINE` (`contracts/cli.md`) includes exactly the named row and no other possible duplicate in `tests/test_import_write.py`
-- [ ] T039 [P] [US4] Test that an `--accept-possible-duplicate` target not matching a possible duplicate from the run exits `2` (`contracts/cli.md`) in `tests/test_import_write.py`
-- [ ] T040 [P] [US4] Test post-write reconciliation and rerun idempotency in `tests/test_import_write.py`
-- [ ] T041 [US4] Implement `data-model.md` `ImportBatch.accepted_possible_duplicates` and `WriteDecision` fields in `src/gnucash_importer/import_write.py`
-- [ ] T042 [US4] Implement backup, lock check and atomic replacement in `src/gnucash_importer/import_write.py`
-- [ ] T043 [US4] Implement the `import` command, `--apply` flow, and repeatable `--accept-possible-duplicate SOURCE_FILE:LINE` parsing/validation per `contracts/cli.md` in `src/gnucash_importer/cli.py`
+- [X] T034 [P] [US4] Test dry-run leaves a plain book unchanged in `tests/test_import_write.py`
+- [X] T035 [P] [US4] Test dry-run leaves a gzip book unchanged in `tests/test_import_write.py`
+- [X] T036 [P] [US4] Test lock-file refusal and backup creation in `tests/test_import_write.py`
+- [X] T037 [P] [US4] Test balanced Imbalance posting and import-batch traceability in `tests/test_import_write.py`
+- [X] T038 [P] [US4] Test that `--accept-possible-duplicate SOURCE_FILE:LINE` (`contracts/cli.md`) includes exactly the named row and no other possible duplicate in `tests/test_cli.py` (CLI-dispatch level; `tests/test_import_write.py` covers `apply_batch`'s own `accepted_possible_duplicates` field directly)
+- [X] T039 [P] [US4] Test that an `--accept-possible-duplicate` target not matching a possible duplicate from the run exits `2` (`contracts/cli.md`) in `tests/test_cli.py`
+- [X] T040 [P] [US4] Test post-write reconciliation and rerun idempotency in `tests/test_import_write.py`
+- [X] T041 [US4] Implement `data-model.md` `ImportBatch.accepted_possible_duplicates`, `.transactions` and `.backup_path` fields via `apply_batch` in `src/gnucash_importer/import_write.py`. `WriteDecision`'s fields are evidence of the already-settled D-001 decision, not a runtime object any code constructs; they are recorded in `research.md` instead.
+- [X] T042 [US4] Implement backup, lock check and atomic replacement in `src/gnucash_importer/import_write.py` (already proven in US1/T017; this phase adds the direct lock-refusal and backup-uniqueness unit tests at T036)
+- [X] T043 [US4] Implement the `import` command, `--apply` flow, and repeatable `--accept-possible-duplicate SOURCE_FILE:LINE` parsing/validation per `contracts/cli.md` in `src/gnucash_importer/cli.py`. Also fixes the AUD-hardcoding risk `research.md` flagged after D-001: the writer now reuses the book's own first transaction currency (`import_write._book_currency`) instead of a fixed value.
 
 **Checkpoint**: User Story 4 completes a safe, repeatable import write.
 
