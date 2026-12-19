@@ -14,9 +14,10 @@ and writes into a GnuCash book. Local, single-user: no API, no database, no web 
 ## Active Technologies
 
 - Python 3.12 (`>=3.12,<3.13`), Poetry. `defusedxml` reads the book's accounts (`book.py`:
-  streaming, read-only, plain or gzip XML). `gnewcash` (MIT) stays a dependency for the
-  planned write path, but 1.4.0 cannot load books with lots (pbromwelljr/gnewcash#49), so it
-  must be re-evaluated before that feature.
+  streaming, read-only, plain or gzip XML). `gnewcash` was dropped entirely (not a
+  dependency): it can't load books with lots (pbromwelljr/gnewcash#49), and its own writer
+  would have rewritten every transaction in the book rather than appending; the write path
+  uses a minimal, purpose-built writer instead (see `specs/002-mvp-import-reconcile/research.md`).
 - Tests: `pytest` + `pytest-cov` (80% gate in CI). Lint/types: `ruff`, `mypy` (strict).
 - Security: `pip-audit` (CI), Snyk (local), Dependabot, SonarQube/SonarCloud (CI).
 - Process: Spec Kit (`.specify/`, `speckit-*` skills), Claude Code agents/skills, commitizen.
