@@ -48,39 +48,39 @@ adds one Imbalance split, and reconciles.
 
 ### Tests for User Story 1
 
-- [ ] T007 [P] [US1] Test `correct_amount_mismatches` rewrites one split's `amount`
+- [X] T007 [P] [US1] Test `correct_amount_mismatches` rewrites one split's `amount`
   (`data-model.md` Amount correction `new_amount`) and adds exactly one new split in Imbalance
   for `imbalance_amount`, with every other byte of the book unchanged, on a plain book, in
   `tests/test_import_write.py`
-- [ ] T008 [P] [US1] Test the same round trip on a gzip book in `tests/test_import_write.py`
-- [ ] T009 [P] [US1] Test `--apply` without `--allow-imbalance-adjustment` leaves an
+- [X] T008 [P] [US1] Test the same round trip on a gzip book in `tests/test_import_write.py`
+- [X] T009 [P] [US1] Test `--apply` without `--allow-imbalance-adjustment` leaves an
   `AMOUNT_MISMATCH` candidate unwritten and a resulting mismatch still blocks with exit code
   `EXIT_RECONCILIATION` and no change to the book (FR-002) in `tests/test_cli.py`
-- [ ] T010 [P] [US1] Test `--apply --allow-imbalance-adjustment` corrects every candidate in
+- [X] T010 [P] [US1] Test `--apply --allow-imbalance-adjustment` corrects every candidate in
   one run with no per-row naming (FR-003), the account reconciles afterward, and the run's
   `ImportBatch.corrections` names exactly the `AMOUNT_MISMATCH` results resolved (`data-model.md`
   `ImportBatch.corrections`; FR-007) in `tests/test_cli.py`
-- [ ] T011 [P] [US1] Test `--allow-imbalance-adjustment` has no observable effect on a run
+- [X] T011 [P] [US1] Test `--allow-imbalance-adjustment` has no observable effect on a run
   with no `AMOUNT_MISMATCH` candidates (FR-012) in `tests/test_cli.py`
-- [ ] T012 [P] [US1] Test a post-write reconciliation mismatch after a correction still
+- [X] T012 [P] [US1] Test a post-write reconciliation mismatch after a correction still
   reports failure, leaving every write (corrections and new rows) in place (FR-011) in
   `tests/test_cli.py`
 
 ### Implementation for User Story 1
 
-- [ ] T013 [US1] Implement `correct_amount_mismatches` in
+- [X] T013 [US1] Implement `correct_amount_mismatches` in
   `src/gnucash_importer/import_write.py`: locate the `<gnc:transaction>` by
   `matched_transaction_guid`, locate and rewrite the matched `<trn:split>`'s `<split:value>`/
   `<split:quantity>` to `new_amount`, and insert one new `<trn:split>` in Imbalance for
   `imbalance_amount` with the review-flagging memo (`data-model.md` Amount correction
   `old_amount`, `new_amount`, `imbalance_amount`, `memo`; FR-004, FR-005; research.md D-003)
   — depends on T002, T006
-- [ ] T014 [US1] Add the `--allow-imbalance-adjustment` flag to the argument parser, call
+- [X] T014 [US1] Add the `--allow-imbalance-adjustment` flag to the argument parser, call
   `correct_amount_mismatches` for every `AMOUNT_MISMATCH` result before the normal new-row
   write within the same backup/atomic-replace run, and record the resolved results on
   `ImportBatch.corrections` (`data-model.md` `ImportBatch.corrections`; FR-007) in
   `src/gnucash_importer/cli.py` — depends on T013
-- [ ] T015 [US1] Re-run post-write reconciliation against the corrected book and route a
+- [X] T015 [US1] Re-run post-write reconciliation against the corrected book and route a
   remaining mismatch to the existing failure path (FR-011) in `src/gnucash_importer/cli.py` —
   depends on T014
 
