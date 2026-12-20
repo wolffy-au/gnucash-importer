@@ -91,15 +91,15 @@ topics:
   release-process:
     title: Release Process
     page: wiki/release-process.md
-    built: '2026-12-19'
+    built: '2026-12-20'
     sources:
       files:
         CHANGELOG.md:
-          sha256: 281a64e52e9b52463c6b798bbf630793dc25bc575c2553167fe82a98362304b6
-          lines: 53
+          sha256: e0cdfaceb92804f7c105684143ee180fa203656a9c8700ef7496051f8cb07ae3
+          lines: 64
         RELEASE.md:
-          sha256: 2b772e09e2d945fe078cfc6128ccc833e38842d39644ee38dca899d75c2dc7e5
-          lines: 141
+          sha256: f4919bb1688ad4f1a196fecec7596b546fbcd6e153d1945f6b92aa26b47d9063
+          lines: 146
       urls: {}
   feature-bank-csv-parser:
     title: 'Feature: Bank CSV Parser (001)'
