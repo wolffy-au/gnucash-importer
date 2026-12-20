@@ -1,0 +1,67 @@
+@startuml class-data-model
+title Design-level class diagram - data-model.md types (extensions highlighted)
+hide methods
+skinparam classAttributeIconSize 0
+
+enum DuplicateClassification {
+  NEW
+  DUPLICATE
+  POSSIBLE_DUPLICATE
+  AMOUNT_MISMATCH <<new>>
+}
+
+class ExistingSplit {
+  guid : str
+  account_guid : str
+  amount : Decimal
+  reconciled_state : str
+  reconciled_date : date | None
+  online_id : str | None
+}
+
+class ExistingTransaction {
+  guid : str
+  date : date
+  description : str
+  splits : list[ExistingSplit]
+}
+
+class IncomingRow {
+  account : str
+  date : date
+  amount : Decimal
+  description : str
+  bank_id : str | None
+  source_file : str
+  source_line : int
+}
+
+class DuplicateResult {
+  classification : DuplicateClassification
+  incoming : IncomingRow
+  matched_splits : list[ExistingSplit]
+  reason : str
+  matched_transaction_guid : str | None <<new>>
+}
+
+class "correct_amount_mismatches()" as Writer <<function>> {
+  transaction_guid : str
+  split_guid : str
+  old_amount : Decimal
+  new_amount : Decimal
+  imbalance_amount : Decimal
+  memo : str
+}
+
+DuplicateResult --> ExistingSplit : matched_splits
+DuplicateResult ..> ExistingTransaction : matched_transaction_guid\n(AMOUNT_MISMATCH only) <<new>>
+DuplicateResult ..> Writer : AMOUNT_MISMATCH rows,\nwith --allow-imbalance-adjustment <<new>>
+Writer --> ExistingSplit : corrects amount in place <<new>>
+Writer --> ExistingTransaction : adds one new split <<new>>
+note right of Writer
+  Not a new dataclass: a plain
+  function in import_write.py,
+  reading DuplicateResult fields
+  directly (D-002, D-003).
+end note
+@enduml
