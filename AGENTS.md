@@ -25,11 +25,13 @@ and writes into a GnuCash book. Local, single-user: no API, no database, no web 
 ## Project Structure
 
 ```text
-src/gnucash_importer/   # cli, parsers/, book, mapping, summary, models, errors
+src/gnucash_importer/   # cli, parsers/, book, duplicate, import_write, reconcile, mapping,
+                        # summary, models, errors
 tests/                  # one test_<module>.py per module, positive + negative cases
 tests/fixtures/         # SYNTHETIC data only
 scripts/                # pre_commit_checks.sh, pre_push_checks.sh, check_commit_messages.py
-specs/                  # Spec Kit feature specs (001-bank-csv-parser)
+specs/                  # Spec Kit feature specs (001-bank-csv-parser, 002-mvp-import-reconcile,
+                        # 003-imbalance-adjustment)
 .claude/                # tracked agents/ and skills/ (everything else there is local)
 .specify/               # Spec Kit: memory/ and speckit.lock tracked, scaffolding regenerated
 ```
@@ -61,7 +63,10 @@ the gate skips it with a warning when no token is set.
 - **Poetry only** for dependencies.
 - Duplicate detection groups by `(amount, date, normalised description)`, is count-aware
   (two real identical purchases are legitimate) and compares against the book, not just
-  the batch. Use the bank's transaction id when present.
+  the batch. Use the bank's transaction id when present. A row matching an existing,
+  `online_id`-free split's date and description but not its amount classifies as
+  `AMOUNT_MISMATCH`; it is only ever corrected in place, and only with `import`'s opt-in
+  `--allow-imbalance-adjustment --apply`, never written as a separate new transaction.
 
 ## Conventions
 
