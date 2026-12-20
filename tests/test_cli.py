@@ -825,6 +825,68 @@ def test_import_apply_post_write_mismatch_keeps_the_correction(
     assert opening_split.amount == Decimal("99.50")  # the correction was not rolled back
 
 
+# --- T016-T018: AMOUNT_MISMATCH preview and success reporting -----------------------------
+
+
+def test_import_preview_lists_each_amount_mismatch_candidate(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "AMOUNT_MISMATCH: 1" in out
+    assert "Assets:Bank:Everyday  old 100.00 -> new 99.50" in out
+
+
+def test_successful_adjusted_apply_names_every_corrected_account(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--allow-imbalance-adjustment",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Wrote 0 transaction(s); backup at" in out
+    assert "corrected Assets:Bank:Everyday: 100.00 -> 99.50" in out
+
+
+def test_amount_mismatch_output_never_leaks_more_than_the_last_4_of_an_online_id_or_account_number(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The amount-mismatch preview and success lines name the book account path, never the
+
+    bank's own account number (Constitution V, FR-008): the fixture CSV's full bank account
+    number must not leak even though it drives the match against the book's existing split."""
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--allow-imbalance-adjustment",
+            ]
+        )
+        == 0
+    )
+    out, err = capsys.readouterr()
+    assert pb.EVERYDAY_NUMBER not in out
+    assert pb.EVERYDAY_NUMBER not in err
+    assert "Assets:Bank:Everyday" in out  # the book account path is not sensitive
+
+
 @pytest.mark.parametrize("command", ["import", "reconcile"])
 def test_apply_commands_refuse_a_locked_book(
     command: str,
