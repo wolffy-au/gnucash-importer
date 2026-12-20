@@ -8,8 +8,8 @@ topics:
     sources:
       files:
         README.md:
-          sha256: 0759eb4005e36ff2bb43dd950be591dbe364990945d5f7d2ec032ff6bad48571
-          lines: 197
+          sha256: 6f38b880699e5cb59bd708cc97f704747ea953e6adb506b938ef0e2bf9cfdb5d
+          lines: 200
         SECURITY.md:
           sha256: 7adcea17d805aea21a6314991e67f496db0bb786eea72013fa449b5dc4db0b8f
           lines: 60
@@ -33,8 +33,8 @@ topics:
           sha256: 38614bbcdb51721a5895cb4d4b6e83f69f17ff5b87f6fc5ce0f5f10980e87159
           lines: 317
         src/gnucash_importer/cli.py:
-          sha256: 7ab1e89869a705dc16d1b89f170d80e7f8828fd391915c58049b356186d7c4dd
-          lines: 802
+          sha256: 14017d9eedb885cce9ecf2260ed3bfad801c166ffc79083ef9c9d4bcf7939134
+          lines: 800
         src/gnucash_importer/duplicate.py:
           sha256: 8e911a3af7e10f7bfd6d089aa43e38131d23b9e9bcba54fe8f00340ec2ca59a8
           lines: 197
@@ -48,8 +48,8 @@ topics:
           sha256: 8c221229c22aca804ec5ffe62f7d24ec0808792d8779fd6666430f70ab0858e4
           lines: 114
         src/gnucash_importer/models.py:
-          sha256: d7232e7d02b079f2db455ec0faebb9a5a002ca700a8a6b6346c3dba5ef52dcef
-          lines: 168
+          sha256: d79211b97fa9741e5d03b4ab5af00ace8d24ad8a5ab8801bb98a48441cef1756
+          lines: 170
         src/gnucash_importer/parsers/__init__.py:
           sha256: eead263ae6ee215613c991604594a9e7d808e8ce46c86d510ed302f7cb05f7c8
           lines: 1
@@ -69,7 +69,7 @@ topics:
           sha256: 8e8c834d404f8f62b32f6558e369b45e2bad5c21b448354f331606992d8c93d7
           lines: 238
         src/gnucash_importer/transfer.py:
-          sha256: 842da952bf42cd8caeff618222b39758218828158ce78e423773d989105be2f1
+          sha256: 3efc2d7b3ef4a72f7dd07a816d8ca8f0750da3e23fa0da6c53a27fc2362b2b90
           lines: 111
       urls: {}
   development-workflow:
@@ -110,7 +110,7 @@ topics:
   feature-bank-csv-parser:
     title: 'Feature: Bank CSV Parser (001)'
     page: wiki/feature-bank-csv-parser.md
-    built: '2026-12-19'
+    built: '2026-12-20'
     sources:
       files:
         specs/001-bank-csv-parser/checklists/requirements.md:
@@ -123,8 +123,8 @@ topics:
           sha256: c3c5565254d462a10635643f81e19af3f003791d193408b8991ada6cafc4980c
           lines: 60
         specs/001-bank-csv-parser/data-model.md:
-          sha256: a637ad06b47c8dee86ee26690d9334b5d719f45b8e9e44848a18d14e89136e6f
-          lines: 139
+          sha256: 90aaa676aaa898a8233f7050fcf63f3371b433b1bca528906d1ed76b891b5fa4
+          lines: 140
         specs/001-bank-csv-parser/plan.md:
           sha256: 0892ec25451dcba7a10d89e843048579da6083a910da082bb0960167a09c1633
           lines: 175
@@ -144,18 +144,18 @@ topics:
   feature-mvp-import-reconcile:
     title: 'Feature: MVP Import & Reconcile (002)'
     page: wiki/feature-mvp-import-reconcile.md
-    built: '2026-12-19'
+    built: '2026-12-20'
     sources:
       files:
         specs/002-mvp-import-reconcile/checklists/requirements.md:
           sha256: a240f1c1e850d160073f4ae1380ce9f7b48d95024153f1fe789f8ea3f8a173c3
           lines: 41
         specs/002-mvp-import-reconcile/contracts/cli.md:
-          sha256: 70aabe858179e534201f7da21a0663d9959d9567a83dc084a14748aa617db979
-          lines: 80
+          sha256: 2ed42da1cdf2a55f4e435b9f66b14a76fcffb18755ff71f72a8f626be08b08d9
+          lines: 83
         specs/002-mvp-import-reconcile/data-model.md:
-          sha256: c025a1eff6f1563b4e73d8ee2daacdb1e490d2cd96d28de8af2454ab3aa4e374
-          lines: 73
+          sha256: 94bef89d7d871141b3089fc3d69980e7ffb5fc327f2ed49781d9c46db50714e5
+          lines: 75
         specs/002-mvp-import-reconcile/plan.md:
           sha256: 4276a037a419e127d0d16253ec9933588e5e4d0ee1b859911b06731d3b03e811
           lines: 113
@@ -163,8 +163,8 @@ topics:
           sha256: a8fcfec32d2caf527cc8e246c4f095c60cceeb10cd595639c18a0bfe4337920a
           lines: 94
         specs/002-mvp-import-reconcile/research.md:
-          sha256: 4f6cc84d7e88e0c87989dac2cc67cc391c8ecccf5bc602b0c0f327338da4f725
-          lines: 106
+          sha256: 8750d5b91c852129a480997ce372c6e0eaad1f87953aa927403627ce01f78408
+          lines: 153
         specs/002-mvp-import-reconcile/spec.md:
           sha256: a79d0a857075034eeb3171cda3666892f374760ff4176ceca7ee27e9d463d2a7
           lines: 297
@@ -207,7 +207,7 @@ topics:
           sha256: 754f9f76f0849f0ec24a7542b93388cd66d208261b9919db67899ea12c68c907
           lines: 120
         specs/004-transfers-and-rules/tasks.md:
-          sha256: 82ca591a351c4f9e3bcabf920f687e03e53b9a66df92fd71846458265879dc62
+          sha256: cfb67606e5cef642c9a91863b3fa1fa20ce12e4284486ff769cfc969e047450b
           lines: 362
         specs/004-transfers-and-rules/checklists/requirements.md:
           sha256: e7119dc087cac706f01181d51cb9bed9cbcf2ebc24365f3a5f6a21a372b7ea96

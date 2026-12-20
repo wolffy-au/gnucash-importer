@@ -117,6 +117,9 @@ against the book for duplicates and reconciles opening/closing balances, before 
   that already existed in the book does not. A GnuCash lock blocks apply with no change to the
   book.
 - Account numbers and `online_id` values are only ever shown by their last 4 digits.
+- A row whose bank id matches an `online_id` on a split in a *different* account than it was
+  mapped to is printed under "Probable account mis-mappings" (issue #7) — a warning to check
+  the mapping, not a block; the row still imports as new.
 - Before categorisation, every pair of new rows with exactly opposite amounts in two different
   accounts within 3 days is treated as one transfer between the user's own accounts and written
   as a single transaction with a real split in each account — never through Imbalance. A row

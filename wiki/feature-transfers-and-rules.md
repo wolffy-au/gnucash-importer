@@ -193,3 +193,22 @@ synthetic fixture book: an unambiguous pair previewing and writing as one transa
 equally-valid row making the pair ambiguous instead of guessed; a rule routing a row to
 `Assets:Bank:Spare`; a rule naming a missing account blocking the whole run with nothing written;
 and, with no `--rules` and no transfer candidate, behaviour unchanged from before this feature.
+
+## Implementation tasks
+
+`tasks.md` breaks the feature into 50 tasks across five phases, all now complete `[X]`
+(`specs/004-transfers-and-rules/tasks.md`):
+
+| Phase | Purpose | Checkpoint |
+|---|---|---|
+| 1. Setup | None needed: no new dependency (the rules file uses stdlib `tomllib`, already used by `parsers/formats.py`) and no project-wide scaffolding | — |
+| 2. Foundational | Shared model fields and test fixtures both stories build on | — |
+| 3. US1 (MVP) | `transfer.py`'s `find_transfer_pairs()`; CLI wiring and preview for transfer pairs and ambiguous candidates; `import_write.py`'s `_transaction_xml()` widened to post a counter split anywhere, not just `Imbalance` | Transfer pairing works end to end; unpaired/ambiguous/no-candidate behaviour unchanged |
+| 4. US2 | `rules.py`'s `RuleSet`/`CategoryRule` and TOML validation; `--rules` CLI flag; `_categorise()` routing unclaimed rows | Both stories work independently and together — a row is claimed by a pair, routed by a rule, or falls through to `Imbalance`, in that order |
+| 5. Polish | `quickstart.md`'s five scenarios run by hand end to end; README/AGENTS.md/wiki documentation of `--rules` and transfer pairing; both quality gates | — |
+
+Tasks marked `[P]` touch different files, or the same test file with independent assertions, and
+can run in parallel — the same mechanism described for `speckit-implement` in
+[Development Workflow](development-workflow.md#conventions). A deliberate cross-story exception,
+T037, confirms the priority order between pairing and rules (pairing always wins) once both
+stories have landed.

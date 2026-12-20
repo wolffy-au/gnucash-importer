@@ -1,6 +1,6 @@
 ---
 title: "Feature: MVP Import & Reconcile (002)"
-generated: 2026-12-19
+generated: 2026-12-20
 generator: claude-sonnet-5
 sources:
   - specs/002-mvp-import-reconcile/spec.md
@@ -213,6 +213,20 @@ is in [Data model](#data-model) below, implemented by the classes described in
   Automatic rollback was rejected as discarding a possibly-correct write and hiding the race.
 - **Reconciled state scope**: option B — mark only tool-written splits, without amending the
   constitution to allow touching existing hand-entered ones (option A, rejected for MVP).
+- **Account-level `online_id` as a mapping source (issue #7, added 2026-12-20)**: `BookAccount`
+  gained its own `online_id` field, read for visibility and for a cross-account mis-mapping
+  check, but **not** added to `mapping.resolve_account` as a third way to match an export row's
+  account value. GnuCash's OFX importer (libofx `ACCTID` + `ACCTKEY`) and its AqBanking importer
+  (`bankcode + accountnumber`) each build an account's `online_id` in a format with no defined
+  relation to a bank CSV export's account column — confirmed from GnuCash's own source and
+  mailing-list history — so equality there would either never fire or risk matching the wrong
+  account on a coincidental digit overlap. Instead, a `bank_id` that matches a *split's*
+  `online_id` (the pre-existing, per-transaction field — not the new account-level one) in an
+  account other than the one the row was mapped to is reported as a probable mis-mapping rather
+  than silently imported or blocked: the import still runs, but `cli.py` prints it under
+  "Probable account mis-mappings" so the user can check the mapping
+  (`specs/002-mvp-import-reconcile/research.md` §Decision: account-level `online_id` as a
+  mapping source).
 
 ## Plan: design and structure
 
@@ -246,7 +260,9 @@ Design-level types (`specs/002-mvp-import-reconcile/data-model.md`), all immutab
 - **`IncomingRow`** (implemented as `ImportedTransaction`): mapped `account`, `date`, `amount`,
   `description`, optional `bank_id`, `source_file`, `source_line`.
 - **`DuplicateResult`**: `classification` (`NEW`/`DUPLICATE`/`POSSIBLE_DUPLICATE`), `incoming`,
-  count-aware `matched_splits`, a stable human-readable `reason`.
+  count-aware `matched_splits` — also set, with `classification` still `NEW`, when `incoming.bank_id`
+  matches an `online_id` in a *different* account than `incoming.account` was mapped to: a probable
+  account mis-mapping (issue #7), never auto-corrected — and a stable human-readable `reason`.
 - **`ReconciliationResult`**: `account`, `opening_book`/`opening_bank`,
   `closing_book`/`closing_bank`, `difference`, `preexisting_difference`,
   `introduced_difference`, `status` (`AGREE`/`MISMATCH`/`UNAVAILABLE` — `UNAVAILABLE` when the
@@ -271,8 +287,11 @@ These map onto the implementation types in
   duplicates and reconciliation, then backs up and writes atomically.
   `--accept-possible-duplicate SOURCE_FILE:LINE` accepts exactly one possible duplicate,
   repeatable for several; a target not matching a possible duplicate from the run is a usage
-  error (exit `2`). A mismatch blocks `--apply` (exit `4`); a GnuCash lock blocks apply with no
-  modification; account numbers and `online_id` values never appear beyond their last 4 digits.
+  error (exit `2`). A row whose bank id matches an `online_id` on a split in a different account
+  than it was mapped to is printed under "Probable account mis-mappings" (issue #7); it still
+  imports as `NEW` — a warning to review the mapping, not a block. A mismatch blocks `--apply`
+  (exit `4`); a GnuCash lock blocks apply with no modification; account numbers and `online_id`
+  values never appear beyond their last 4 digits.
 - **`reconcile`**: takes the same options, so it identifies the same tool-imported splits the
   matching `import` run would have written. Without `--apply`, it previews which matched splits
   would be marked; `--apply` sets reconciled state `y` and the statement date only on those

@@ -1,6 +1,6 @@
 ---
 title: "Feature: Bank CSV Parser (001)"
-generated: 2026-12-19
+generated: 2026-12-20
 generator: claude-sonnet-5
 sources:
   - specs/001-bank-csv-parser/spec.md
@@ -226,7 +226,10 @@ Design-level types (Phase 1 output, `data-model.md`), all immutable
   `account_column`, `balance_column`, `category_column`, `bank_id_column`. Derived
   `required_columns` and `missing_columns(header)` drive format recognition (FR-018).
   `FormatsFileError` names the file, format and setting for every kind of invalid definition.
-- **`BookAccount`** (`src/gnucash_importer/models.py`) — `guid`, `full_name`, `account_type`, `code`, `placeholder`.
+- **`BookAccount`** (`src/gnucash_importer/models.py`) — `guid`, `full_name`, `account_type`, `code`, `placeholder`,
+  `online_id` (the account's own `online_id` slot, added for issue #7 — see
+  [Feature: MVP Import & Reconcile](feature-mvp-import-reconcile.md#design-decisions-research);
+  never shown or logged beyond its last 4 characters, like an account number).
 - **`BookAccounts`** (`src/gnucash_importer/book.py`) — `by_guid`, `csv_account_map`, plus `by_full_name()` and
   `codes()`. A CSV-map key pointing to two different accounts is a `BookError`.
 - **`ExportRow`** (`parsers/csv_export.py`, internal) — one parsed, not-yet-mapped row:
