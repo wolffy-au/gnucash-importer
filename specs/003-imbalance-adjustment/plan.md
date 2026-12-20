@@ -65,9 +65,10 @@ No violation requires a Complexity Tracking entry: this feature reuses `duplicat
 existing matching loop and `import_write.py`'s existing text-splice technique, and leaves
 `reconcile.py` untouched.
 
-**Post-design re-check**: Unchanged — `research.md` (D-001..D-004) and `data-model.md` confirm
-the design adds no new module, no `reconcile.py` logic, and exactly one new dataclass field
-(`DuplicateResult.matched_transaction_guid`); every gate above still passes as stated.
+**Post-design re-check**: Unchanged — `research.md` (D-001..D-005) and `data-model.md` confirm
+the design adds no new module, no `reconcile.py` logic, and exactly two new dataclass fields
+(`DuplicateResult.matched_transaction_guid`, `ImportBatch.corrections` for FR-007
+traceability); every gate above still passes as stated.
 
 ## UML Diagram Coverage
 
@@ -110,7 +111,8 @@ specs/003-imbalance-adjustment/
 src/gnucash_importer/
 ├── cli.py            # wires --allow-imbalance-adjustment through; reports corrections
 ├── models.py         # DuplicateClassification.AMOUNT_MISMATCH; DuplicateResult gains the
-│                      #   matched transaction's guid (research.md D-002)
+│                      #   matched transaction's guid (research.md D-002); ImportBatch gains
+│                      #   corrections for FR-007 traceability (research.md D-005)
 ├── duplicate.py       # one new matching branch in _classify_row, consuming the matched split
 ├── import_write.py    # one new function: correct a split's amount, append one Imbalance
 │                      #   split to its transaction (research.md D-003)

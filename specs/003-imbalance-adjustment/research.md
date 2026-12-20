@@ -71,3 +71,22 @@ settled below by reading the existing code this feature extends.
 - **Alternatives considered**: A separate report file or log was rejected — out of scope, and
   unnecessary given the existing CLI output already serves this purpose for every other
   classification tier.
+
+## D-005: How is a correction traceable to the import batch (FR-007)?
+
+- **Decision**: Extend `ImportBatch` with one new field, `corrections: tuple[DuplicateResult,
+  ...] = ()`, populated with the `AMOUNT_MISMATCH` `DuplicateResult`s actually resolved in the
+  run. `apply_batch` (or its caller in `cli.py`) sets it the same way it already sets
+  `transactions` for ordinary writes.
+- **Rationale**: `ImportBatch.new_rows`/`.transactions` are how every other write this tool
+  makes is already "traceable to the import batch" (FR-007's own phrase, "exactly as every
+  other write this tool makes"): each is a field on the batch record naming exactly what was
+  written. A correction is not an `ImportedTransaction` (FR-004c: the incoming row is never
+  written as its own transaction), so it cannot reuse those fields; it needs its own, holding
+  the `DuplicateResult`s that drove it, from which the corrected account, old amount and new
+  amount are all derivable for CLI reporting (D-004) without recomputing anything.
+- **Alternatives considered**: Treating "traceable" as already satisfied by the run's backup
+  file and CLI output alone (no new field) was rejected: `backup_path` names where the book
+  was before the run, not what changed within it, and leaving this implicit would mean the
+  only machine-readable record of which rows caused a correction was stdout text, unlike every
+  other write this tool makes.
