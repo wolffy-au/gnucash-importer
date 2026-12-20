@@ -16,6 +16,10 @@ from gnucash_importer.cli import main
 from gnucash_importer.errors import BookError, Problem
 from gnucash_importer.mapping import resolve_account
 from gnucash_importer.models import (
+    BookAccount,
+    DuplicateClassification,
+    DuplicateResult,
+    ExistingSplit,
     ExistingTransaction,
     ImportedTransaction,
     ReconciliationResult,
@@ -671,6 +675,75 @@ def test_import_apply_post_write_mismatch_keeps_written_rows(
         for transaction in after_transactions
         for split in transaction.splits
     )
+
+
+def test_correction_deltas_skips_a_match_whose_transaction_is_outside_the_export_window() -> None:
+    """The amount-mismatch tier allows up to POSSIBLE_DUPLICATE_DAYS of date drift, so the
+    matched transaction can land after the account's own export window (`summary.latest`).
+    `reconcile_account`'s real `_book_balance(through=...)` would never count such a
+    transaction, so the preview must not add its delta either."""
+    account = BookAccount(
+        guid="acct-1",
+        full_name="Assets:Bank:Everyday",
+        account_type="BANK",
+        code=None,
+        placeholder=False,
+    )
+    in_window = ExistingTransaction(
+        guid="txn-in", date=date(2026, 11, 1), description="Opening balance", splits=()
+    )
+    out_of_window = ExistingTransaction(
+        guid="txn-out", date=date(2026, 11, 5), description="Opening balance", splits=()
+    )
+    summary = AccountSummary(
+        account=account,
+        last4=None,
+        count=1,
+        earliest=date(2026, 11, 1),
+        latest=date(2026, 11, 2),
+        opening_balance=None,
+        closing_balance=None,
+    )
+
+    def mismatch(transaction_guid: str) -> DuplicateResult:
+        incoming = ImportedTransaction(
+            account=account,
+            last4=None,
+            date=date(2026, 11, 1),
+            amount=Decimal("99.50"),
+            narrative="Opening balance",
+            bank_category=None,
+            bank_id=None,
+            balance_after=None,
+            format_name="debit-credit-balance",
+            source_file=Path("export.csv"),
+            source_line=1,
+        )
+        split = ExistingSplit(
+            guid="split-1",
+            account_guid=account.guid,
+            amount=Decimal("100.00"),
+            reconciled_state="n",
+            reconciled_date=None,
+            online_id=None,
+        )
+        return DuplicateResult(
+            classification=DuplicateClassification.AMOUNT_MISMATCH,
+            incoming=incoming,
+            matched_splits=(split,),
+            reason="amount differs",
+            matched_transaction_guid=transaction_guid,
+        )
+
+    in_window_result = mismatch("txn-in")
+    out_of_window_result = mismatch("txn-out")
+
+    deltas = cli_module._correction_deltas(
+        (in_window_result, out_of_window_result), (in_window, out_of_window), (summary,)
+    )
+
+    assert len(deltas) == 1
+    assert deltas[0].amount == Decimal("-0.50")
 
 
 # --- T009-T012: --allow-imbalance-adjustment ---

@@ -20,7 +20,7 @@ from gnucash_importer.errors import (
     Problem,
     UsageError,
 )
-from gnucash_importer.import_write import apply_batch, mark_imported_reconciled
+from gnucash_importer.import_write import apply_batch, format_currency, mark_imported_reconciled
 from gnucash_importer.mapping import (
     ACCOUNT_OPTION,
     AccountMapping,
@@ -180,7 +180,7 @@ def _run_import(
         r for r in duplicates if r.classification is DuplicateClassification.AMOUNT_MISMATCH
     )
     corrections = mismatches if (args.apply and args.allow_imbalance_adjustment) else ()
-    reconciliation_rows = to_write + _correction_deltas(corrections)
+    reconciliation_rows = to_write + _correction_deltas(corrections, existing, result.summaries)
     reconciliations = _reconcile_all(result.summaries, existing, reconciliation_rows)
     print_result(result, len(args.exports), sys.stdout)
     print_duplicate_preview(duplicates, sys.stdout)
@@ -224,17 +224,38 @@ def _run_import(
     return EXIT_OK
 
 
-def _correction_deltas(corrections: Sequence[DuplicateResult]) -> tuple[ImportedTransaction, ...]:
+def _correction_deltas(
+    corrections: Sequence[DuplicateResult],
+    existing: Sequence[ExistingTransaction],
+    summaries: Sequence[AccountSummary],
+) -> tuple[ImportedTransaction, ...]:
     """A synthetic row per correction, carrying only the balance change it will make.
 
     Lets `reconcile_account` (unchanged, research.md D-001) see the corrected closing
     balance before any write happens: adding `new_amount - old_amount` to the account's
     existing total is exactly what replacing the matched split's amount would do.
+
+    Skipped when the matched transaction's own date falls after that account's export
+    window (`summary.latest`): the amount-mismatch tier allows up to
+    `POSSIBLE_DUPLICATE_DAYS` of date drift, so the matched transaction can legitimately
+    sit outside the window `reconcile_account`'s own `_book_balance(through=...)` uses —
+    in that case the correction never affects the closing balance being previewed.
     """
-    return tuple(
-        replace(result.incoming, amount=result.incoming.amount - result.matched_splits[0].amount)
-        for result in corrections
-    )
+    by_guid = {transaction.guid: transaction for transaction in existing}
+    latest_by_account = {summary.account.guid: summary.latest for summary in summaries}
+    deltas = []
+    for result in corrections:
+        transaction = by_guid.get(result.matched_transaction_guid or "")
+        export_end_date = latest_by_account.get(result.incoming.account.guid)
+        if transaction is not None and export_end_date is not None:
+            if transaction.date > export_end_date:
+                continue
+        deltas.append(
+            replace(
+                result.incoming, amount=result.incoming.amount - result.matched_splits[0].amount
+            )
+        )
+    return tuple(deltas)
 
 
 def _print_corrections(corrections: Sequence[DuplicateResult], out: TextIO) -> None:
@@ -244,19 +265,9 @@ def _print_corrections(corrections: Sequence[DuplicateResult], out: TextIO) -> N
         new = result.incoming.amount
         print(
             f"  corrected {result.incoming.account.full_name}: "
-            f"{_money(_as_currency(old))} -> {_money(_as_currency(new))}",
+            f"{format_currency(old)} -> {format_currency(new)}",
             file=out,
         )
-
-
-def _as_currency(value: Decimal) -> Decimal:
-    """Round a book-derived amount up to 2 decimal places for display (import_write._money).
-
-    A split read back from the book can divide down to a bare integer (`Decimal("100")`),
-    unlike a bank-CSV-parsed amount, which already carries its original decimal places.
-    """
-    exponent = value.as_tuple().exponent
-    return value.quantize(Decimal("0.01")) if isinstance(exponent, int) and exponent > -2 else value
 
 
 def _run_reconcile(
@@ -597,12 +608,9 @@ def print_duplicate_preview(duplicates: Sequence[DuplicateResult], out: TextIO) 
     print(file=out)
     print("Amount mismatches (--allow-imbalance-adjustment corrects the existing split):", file=out)
     for result in mismatches:
-        old = _as_currency(result.matched_splits[0].amount)
-        new = _as_currency(result.incoming.amount)
-        print(
-            f"  {result.incoming.account.full_name}  old {_money(old)} -> new {_money(new)}",
-            file=out,
-        )
+        old = format_currency(result.matched_splits[0].amount)
+        new = format_currency(result.incoming.amount)
+        print(f"  {result.incoming.account.full_name}  old {old} -> new {new}", file=out)
 
 
 def _rows_to_write(

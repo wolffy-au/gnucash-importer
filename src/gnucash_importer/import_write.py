@@ -213,7 +213,7 @@ def _correct_split_amount(xml: str, split_guid: str, new_amount: Decimal) -> str
         r"<split:value>[^<]*</split:value>\s*<split:quantity>[^<]*</split:quantity>"
         r"(.*?</trn:split>)"
     )
-    return re.sub(
+    xml, count = re.subn(
         pattern,
         lambda match: (
             match.group(1) + f"<split:value>{new_fraction}</split:value>\n"
@@ -223,6 +223,9 @@ def _correct_split_amount(xml: str, split_guid: str, new_amount: Decimal) -> str
         count=1,
         flags=re.DOTALL,
     )
+    if count == 0:
+        raise UsageError("matched split not found for amount-mismatch correction")
+    return xml
 
 
 def _insert_imbalance_split(
@@ -257,13 +260,14 @@ def _insert_imbalance_split(
     return xml
 
 
-def _money(value: Decimal) -> str:
+def format_currency(value: Decimal) -> str:
     """Render a currency amount with at least 2 decimal places (book values may lose them).
 
     A book-derived `Decimal` can come back as a bare integer (`Decimal("100")` for a
     fraction of `10000/100`) once the numerator and denominator are divided down; display
     text always wants the usual 2-decimal-place currency form. An amount already carrying
-    more precision (e.g. sub-cent) is left exactly as-is.
+    more precision (e.g. sub-cent) is left exactly as-is. Shared with `cli.py` so the
+    dry-run preview and the post-apply correction summary round the same way.
     """
     exponent = value.as_tuple().exponent
     if isinstance(exponent, int) and exponent > -2:
@@ -281,7 +285,7 @@ def _apply_corrections(
         imbalance_amount = old_amount - new_amount
         memo = (
             "Import adjustment - needs review: corrected from "
-            f"{_money(old_amount)} to {_money(new_amount)}"
+            f"{format_currency(old_amount)} to {format_currency(new_amount)}"
         )
         xml = _correct_split_amount(xml, correction.matched_splits[0].guid, new_amount)
         xml = _insert_imbalance_split(
