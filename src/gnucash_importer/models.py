@@ -61,11 +61,12 @@ class ExistingTransaction:
 
 
 class DuplicateClassification(StrEnum):
-    """Whether an incoming row is new, duplicate or possible duplicate."""
+    """Whether an incoming row is new, duplicate, possible duplicate or an amount mismatch."""
 
     NEW = "NEW"
     DUPLICATE = "DUPLICATE"
     POSSIBLE_DUPLICATE = "POSSIBLE_DUPLICATE"
+    AMOUNT_MISMATCH = "AMOUNT_MISMATCH"
 
 
 @dataclass(frozen=True, slots=True)
@@ -76,6 +77,7 @@ class DuplicateResult:
     incoming: ImportedTransaction
     matched_splits: tuple[ExistingSplit, ...] = ()
     reason: str = ""
+    matched_transaction_guid: str | None = None  # set only for AMOUNT_MISMATCH
 
 
 class ReconciliationStatus(StrEnum):
@@ -109,6 +111,7 @@ class ImportBatch:
     new_rows: tuple[ImportedTransaction, ...]
     accepted_possible_duplicates: tuple[ImportedTransaction, ...] = ()
     transactions: tuple[ImportedTransaction, ...] = ()  # rows actually written, in write order
+    corrections: tuple[DuplicateResult, ...] = ()  # AMOUNT_MISMATCH results resolved this run
     backup_path: Path | None = None  # the original book's backup; None when nothing was written
 
 

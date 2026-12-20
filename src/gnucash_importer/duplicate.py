@@ -82,6 +82,33 @@ def _duplicate_result(
     return DuplicateResult(DuplicateClassification.DUPLICATE, row, (split,), reason)
 
 
+def _find_amount_mismatch_match(
+    row: ImportedTransaction,
+    available: Sequence[tuple[ExistingSplit, ExistingTransaction]],
+    consumed: set[str],
+) -> tuple[ExistingSplit, ExistingTransaction] | None:
+    """An unconsumed, `online_id`-free split matching date+description but not amount (FR-001).
+
+    Checked only after the bank-id and amount+date+description exact/possible tiers have
+    already failed to match (data-model.md `DuplicateClassification` precedence). A split
+    already carrying an `online_id` is never a candidate here (FR-006): it is reliably known
+    to be a prior tool or bank-import write, so a wrong amount there is out of scope.
+    """
+    row_description = normalise_description(row.narrative)
+    for split, transaction in available:
+        if not _is_unconsumed_account_split(split, row, consumed):
+            continue
+        if split.online_id is not None:
+            continue
+        if split.amount == row.amount:
+            continue
+        if abs(transaction.date - row.date) > timedelta(days=POSSIBLE_DUPLICATE_DAYS):
+            continue
+        if normalise_description(transaction.description) == row_description:
+            return split, transaction
+    return None
+
+
 def _classify_row(
     row: ImportedTransaction,
     available: Sequence[tuple[ExistingSplit, ExistingTransaction]],
@@ -103,6 +130,16 @@ def _classify_row(
             (possible_match,),
             "amount and date match but description differs",
         )
+    amount_mismatch_match = _find_amount_mismatch_match(row, available, consumed)
+    if amount_mismatch_match is not None:
+        split, transaction = amount_mismatch_match
+        return DuplicateResult(
+            DuplicateClassification.AMOUNT_MISMATCH,
+            row,
+            (split,),
+            "matched account split by date and description but amount differs",
+            matched_transaction_guid=transaction.guid,
+        )
     return DuplicateResult(DuplicateClassification.NEW, row)
 
 
@@ -116,7 +153,10 @@ def detect_duplicates(
     results: list[DuplicateResult] = []
     for row in incoming:
         result = _classify_row(row, available, consumed)
-        if result.classification is DuplicateClassification.DUPLICATE:
+        if result.classification in (
+            DuplicateClassification.DUPLICATE,
+            DuplicateClassification.AMOUNT_MISMATCH,
+        ):
             consumed.add(result.matched_splits[0].guid)
         results.append(result)
     return tuple(results)

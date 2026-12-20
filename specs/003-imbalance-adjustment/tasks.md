@@ -9,7 +9,7 @@ reporting a correction) can be delivered and tested independently, per `spec.md`
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] Add an `AMOUNT_MISMATCH` fixture scenario — one hand-entered split with no
+- [X] T001 [P] Add an `AMOUNT_MISMATCH` fixture scenario — one hand-entered split with no
   `online_id` (reuse the existing "Opening balance" transaction in
   `tests/fixtures/parser_book.py`) and a matching CSV row with the bank's real, different
   amount — in `tests/fixtures/parser-amount-mismatch.csv`
@@ -18,19 +18,19 @@ reporting a correction) can be delivered and tested independently, per `spec.md`
 
 **Purpose**: Classification is shared infrastructure both user stories build on.
 
-- [ ] T002 Add `DuplicateClassification.AMOUNT_MISMATCH`, `DuplicateResult.
+- [X] T002 Add `DuplicateClassification.AMOUNT_MISMATCH`, `DuplicateResult.
   matched_transaction_guid` and `ImportBatch.corrections` (`data-model.md` `DuplicateResult.
   classification`, `DuplicateResult.matched_transaction_guid`, `ImportBatch.corrections`) in
   `src/gnucash_importer/models.py`
-- [ ] T003 [P] Test `AMOUNT_MISMATCH` classification: an unconsumed, `online_id`-free split
+- [X] T003 [P] Test `AMOUNT_MISMATCH` classification: an unconsumed, `online_id`-free split
   matching an incoming row's date window and exact normalised description, but not its
   amount (`data-model.md` `DuplicateResult.classification`) in `tests/test_duplicate.py`
-- [ ] T004 [P] Test a split already carrying an `online_id` is never claimed as an
+- [X] T004 [P] Test a split already carrying an `online_id` is never claimed as an
   `AMOUNT_MISMATCH` candidate (`data-model.md` `ExistingSplit.online_id`, FR-006) in
   `tests/test_duplicate.py`
-- [ ] T005 [P] Test count-aware consumption: a split claimed by `AMOUNT_MISMATCH` is
+- [X] T005 [P] Test count-aware consumption: a split claimed by `AMOUNT_MISMATCH` is
   unavailable to a second incoming row (edge case in `spec.md`) in `tests/test_duplicate.py`
-- [ ] T006 Implement the `AMOUNT_MISMATCH` matching branch, consuming the matched split and
+- [X] T006 Implement the `AMOUNT_MISMATCH` matching branch, consuming the matched split and
   setting `DuplicateResult.matched_transaction_guid` from its owning `ExistingTransaction.guid`
   (`data-model.md` `DuplicateResult.classification`, `DuplicateResult.
   matched_transaction_guid`; depends on T002), in `src/gnucash_importer/duplicate.py`
