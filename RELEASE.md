@@ -21,9 +21,9 @@ step by step.
 - Feature work on `feature/**`, fixes on `bugfix/**`, branched from `main`; CI runs on
   their PRs against `main`.
 - **Releases go through a `release/v<X.Y.Z>` branch and a PR into `main`.** `main` only
-  changes via PR, and a **human** reviews and merges it with a **merge commit** (not
-  squash or rebase, so the bump commit stays reachable from `main`). Tags are created on
-  `main`, after that merge.
+  changes via PR, and a **human** reviews and merges it with a **rebase merge** (the
+  only method this repository allows; not squash, which would collapse the bump commit
+  into the rest of the branch). Tags are created on `main`, after that merge.
 
 ## Preconditions
 
@@ -107,7 +107,7 @@ gh pr create --base main --head release/v<X.Y.Z> --title "bump: version <A> → 
 ```
 
 Wait until every check is resolved and green, then **stop**. A human reviews and merges
-(merge commit). Never `gh pr merge`, merge locally, or push to `main`.
+(rebase merge). Never `gh pr merge`, merge locally, or push to `main`.
 
 ### 7. Tag `main` after the merge
 
@@ -121,15 +121,20 @@ git push origin v<X.Y.Z>           # push only the tag
 
 ### 8. Create the GitHub release
 
-Build the wheel from the tagged `main` commit and attach it, so a machine without repo
-access can `uv tool install` it (`dist/` is gitignored):
+Build the wheel from a clean copy of the tag on the container filesystem, not from the
+workspace in place, and attach it, so a machine without repo access can `uv tool
+install` it (`dist/` is gitignored). This also guarantees the wheel holds only what is
+in the tag, and sidesteps `poetry build`'s `[Errno 1] Operation not permitted` on a
+Windows-mounted workspace (the same `chmod` limitation AGENTS.md documents under "Known
+environment quirks"):
 
 ```bash
-git checkout v<X.Y.Z>                # detached, at the tagged main commit
-poetry build                         # dist/gnucash_importer-<X.Y.Z>-py3-none-any.whl
+BUILD="$(mktemp -d)"
+mkdir "$BUILD/src"
+git archive v<X.Y.Z> | tar -x -C "$BUILD/src"
+(cd "$BUILD/src" && uv build --wheel --out-dir "$BUILD/dist")
 gh release create v<X.Y.Z> --verify-tag --title "v<X.Y.Z>" \
-  --notes "<notes from CHANGELOG.md>" dist/*.whl
-git checkout main
+  --notes "<notes from CHANGELOG.md>" "$BUILD"/dist/*.whl
 ```
 
 Then delete the merged `release/v<X.Y.Z>` branch (`pr-wrapup` skill).

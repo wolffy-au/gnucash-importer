@@ -69,7 +69,8 @@ and reconcile their branches itself afterwards.
    a read-only check, so run it fully before handing back, and name the §3 agents in the
    same hand-back so everything can be dispatched at once.
 4. **Human merge gate: mandatory, never skipped.** The merge into `main` is always
-   reviewed and performed manually by a human, with a merge commit. Open (or update) the
+   reviewed and performed manually by a human, with a rebase merge (the only method this
+   repository allows). Open (or update) the
    release PR, then wait until every check on it is resolved and **green**. Then **STOP
    right before the merge** and report to the user:
    - the PR URL and a table of each check and its result;
