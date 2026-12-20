@@ -31,6 +31,7 @@ from gnucash_importer.models import (
     BookAccount,
     DuplicateClassification,
     DuplicateResult,
+    ExistingSplit,
     ImportedTransaction,
 )
 
@@ -538,3 +539,55 @@ def test_correct_amount_mismatches_rewrites_split_and_adds_imbalance_split(
     ):
         assert fragment in before_text, "fixture sanity: fragment present before correction"
         assert fragment in after_text, f"{fragment} must survive the correction"
+
+
+def test_correct_amount_mismatches_raises_when_the_matched_split_is_not_found(
+    tmp_path: Path,
+) -> None:
+    """A `DuplicateResult` naming a split guid the book doesn't have must error, not silently
+    leave the split uncorrected while still adding an Imbalance split sized for a correction
+    that never happened."""
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=False)
+    before = path.read_bytes()
+    existing = load_existing_transactions(path)
+    opening_balance = next(t for t in existing if t.description == "Opening balance")
+    missing_split = ExistingSplit(
+        guid="does-not-exist",
+        account_guid=pb.EVERYDAY_GUID,
+        amount=Decimal("100.00"),
+        reconciled_state="n",
+        reconciled_date=None,
+        online_id=None,
+    )
+    incoming = _custom_row(
+        EVERYDAY,
+        source_file=tmp_path / "export.csv",
+        bank_id="BANKID-MISSING",
+        narrative="Opening balance",
+        day=15,
+    )
+    incoming = ImportedTransaction(
+        account=incoming.account,
+        last4=incoming.last4,
+        date=incoming.date,
+        amount=Decimal("99.50"),
+        narrative=incoming.narrative,
+        bank_category=incoming.bank_category,
+        bank_id=incoming.bank_id,
+        balance_after=incoming.balance_after,
+        format_name=incoming.format_name,
+        source_file=incoming.source_file,
+        source_line=incoming.source_line,
+    )
+    result = DuplicateResult(
+        classification=DuplicateClassification.AMOUNT_MISMATCH,
+        incoming=incoming,
+        matched_splits=(missing_split,),
+        reason="amount differs from the matched book split",
+        matched_transaction_guid=opening_balance.guid,
+    )
+
+    with pytest.raises(UsageError, match="matched split not found"):
+        correct_amount_mismatches(path, (result,))
+
+    assert path.read_bytes() == before, "a failed correction must leave the book untouched"
