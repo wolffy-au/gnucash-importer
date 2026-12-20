@@ -14,6 +14,18 @@ One rule from the rules file, resolved against the book (research.md D-003).
 | `pattern` | `str` | Case-insensitive substring to match against a row's `narrative` (D-004). |
 | `target_account` | `BookAccount` | Resolved, non-placeholder account this rule posts to. |
 
+### `RuleSet` (`rules.py`, not a `models.py` dataclass)
+
+Thin wrapper around the validated, ordered rule list `validate_rules()` returns — the thing
+`cli.py` actually calls `.match()` on. Not a model: it holds behaviour (matching), not just
+data, the same way `FormatRegistry` (`parsers/formats.py`) wraps `ExportFormat` rather than
+being one itself.
+
+| Member | Type | Notes |
+|---|---|---|
+| `rules` | `tuple[CategoryRule, ...]` | Set once, from `validate_rules()`'s return value; file order preserved. |
+| `match(narrative: str)` | `-> CategoryRule \| None` | First rule (in file order) whose `pattern` is a case-insensitive substring of `narrative`; `None` if none match (D-004, FR-011, FR-012). |
+
 ### `CategorisationOutcome`
 
 What happened when the rules file was applied to one row not already claimed by transfer

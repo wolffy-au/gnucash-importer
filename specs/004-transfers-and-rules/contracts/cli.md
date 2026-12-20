@@ -22,8 +22,11 @@ gnucash-importer import EXPORT [EXPORT ...]
 
 - **Absent** (FR-016): behaviour is exactly as it is today — every row not paired as a
   transfer posts to `Imbalance`. Never an error.
-- **Present, file missing or unreadable, or content fails to parse** (FR-015): a `RulesFileError`
-  (data error, exit `3`), the same way an invalid `--formats` file is today. Nothing is written.
+- **Present, but the path does not exist or cannot be opened**: a usage error (exit `2`), the
+  same way a missing or unopenable `--formats` file is today (`_check_paths`). Never a
+  `RulesFileError`.
+- **Present, path opens, but the content fails to parse** (FR-015): a `RulesFileError` (data
+  error, exit `3`), the same way malformed `--formats` content is today. Nothing is written.
 - **Present and parses, but names an account absent from the book, or a placeholder account**
   (FR-009): a `RulesFileError` naming the offending rule and account, exit `3`. Nothing is
   written, even for rows that would have matched a *different*, valid rule.

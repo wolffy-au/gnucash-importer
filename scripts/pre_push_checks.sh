@@ -25,6 +25,14 @@ if [[ -n "$leaked" ]]; then
     echo "❌ Possible real financial data is tracked:"; echo "$leaked"; exit 1
 fi
 
+# A real categorisation rules file must never be tracked either (AGENTS.md Hard rules).
+# Matched by exact name, not extension, so the shipped src/gnucash_importer/formats.toml
+# (a default format definition, not a user's rules) is never caught by this check.
+leaked_rules=$(git ls-files | grep -Ei '(^|/)rules\.toml$' | grep -v '^tests/fixtures/' || true)
+if [[ -n "$leaked_rules" ]]; then
+    echo "❌ Possible real categorisation rules file is tracked:"; echo "$leaked_rules"; exit 1
+fi
+
 # Dependency audit against the lock (also runs in CI).
 mkdir -p build
 run_quiet "poetry export" poetry export -f requirements.txt --without-hashes --all-groups -o build/requirements.txt
