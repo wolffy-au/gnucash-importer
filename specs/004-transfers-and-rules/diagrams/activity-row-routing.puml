@@ -1,0 +1,30 @@
+@startuml
+title Activity: per-row posting decision (FR-001, FR-003, FR-007, FR-009..FR-012, FR-016)
+
+start
+:Take next incoming row;
+
+if (Opposite-amount candidate(s) in another\nmapped account within pairing window?) then (none)
+elseif () then (exactly one)
+  :Pair with the matching row;
+  :Write one transaction,\ntwo real-account splits;
+  stop
+else (more than one)
+  :Report as ambiguous transfer candidate;
+  note right
+    Not guessed (FR-003);
+    row still falls through to
+    rules / Imbalance below
+  end note
+endif
+
+if (A rules-file rule's pattern\nmatches this row's description?) then (yes, one or more)
+  :Resolve deterministically\n(first match in file order);
+  :Post row to rule's account;
+  stop
+else (no)
+  :Post row to Imbalance;
+  :Count row as uncategorised;
+  stop
+endif
+@enduml

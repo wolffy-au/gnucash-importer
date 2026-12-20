@@ -1,0 +1,20 @@
+@startuml
+title State machine: one transfer candidate row (FR-001..FR-007)
+
+[*] --> Candidate : incoming row has an\nopposite-amount counterpart\nin another mapped account
+
+Candidate --> Paired : exactly one match\nwithin the pairing window
+Candidate --> Ambiguous : more than one equally\nvalid match found
+Candidate --> AlreadyInBook : the matching leg was\nwritten by an earlier import
+Candidate --> Unpaired : no match found\nwithin the window
+
+Paired --> Written : write one transaction,\ntwo real-account splits
+AlreadyInBook --> Skipped : do not write\nthe already-present leg
+
+Ambiguous --> FellThroughToRules : import this row\nindividually (FR-003)
+Unpaired --> FellThroughToRules : import this row\nindividually (FR-007)
+
+Written --> [*]
+Skipped --> [*]
+FellThroughToRules --> [*]
+@enduml

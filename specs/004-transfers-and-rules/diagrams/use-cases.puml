@@ -1,0 +1,24 @@
+@startuml
+title Use cases: transfer pairing and categorisation rules (FR-001, FR-008, FR-010)
+
+left to right direction
+
+actor "User" as user
+
+rectangle "gnucash-importer" {
+  usecase "Import export" as UC1
+  usecase "Pair transfers between\nown accounts" as UC2
+  usecase "Apply categorisation rules" as UC3
+  usecase "Post to Imbalance\n(no pair, no rule)" as UC4
+  usecase "Report ambiguous\ntransfer candidates" as UC5
+  usecase "Report uncategorised\nrow count" as UC6
+}
+
+user --> UC1
+UC1 .> UC2 : <<include>>
+UC1 .> UC3 : <<include>>
+UC2 .> UC4 : <<extend>>\n(no unambiguous pair)
+UC3 .> UC4 : <<extend>>\n(no rule matches)
+UC2 .> UC5 : <<extend>>\n(more than one candidate)
+UC1 .> UC6 : <<include>>
+@enduml

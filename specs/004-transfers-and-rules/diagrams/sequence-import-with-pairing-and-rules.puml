@@ -1,0 +1,26 @@
+@startuml
+title Sequence: one import run with pairing and rules in effect (FR-001, FR-009, FR-010, FR-014)
+
+actor User
+participant "import (CLI)" as CLI
+participant "Transfer pairing" as Pairing
+participant "Rules file" as Rules
+participant "Book writer" as Writer
+
+User -> CLI : import EXPORT --book BOOK [--apply]
+CLI -> CLI : read exports, map accounts\n(unchanged from today)
+CLI -> Rules : validate every rule's target account
+Rules --> CLI : all targets exist and are not\nplaceholders (else: data error, stop)
+CLI -> Pairing : find transfer pairs among\nmapped, unwritten rows
+Pairing --> CLI : paired rows, ambiguous rows,\nunpaired rows
+CLI -> Rules : match each unpaired row's description
+Rules --> CLI : matched rule + account,\nor "no rule matched"
+CLI -> CLI : build dry-run preview\n(pairs, ambiguities, rule matches,\nuncategorised count)
+CLI -> User : show preview
+
+alt --apply given
+  CLI -> Writer : write paired transactions,\nrule-routed rows, Imbalance rows
+  Writer --> CLI : written, backup path
+  CLI -> User : report applied
+end
+@enduml

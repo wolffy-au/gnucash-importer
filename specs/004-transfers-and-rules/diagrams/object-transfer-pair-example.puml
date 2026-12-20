@@ -1,0 +1,30 @@
+@startuml
+title Object diagram: a worked synthetic transfer-pair example (FR-001, FR-002)
+
+object "rowA : Imported Transaction" as rowA {
+  account = Assets:Bank:Everyday
+  date = 2026-11-10
+  amount = -50.00
+  narrative = "Transfer to Savings"
+}
+
+object "rowB : Imported Transaction" as rowB {
+  account = Assets:Bank:Savings
+  date = 2026-11-11
+  amount = 50.00
+  narrative = "Transfer from Everyday"
+}
+
+object "pair : Transfer Pair" as pair {
+  window = 3 days
+}
+
+object "tx : written transaction" as tx {
+  split1 = -50.00 in Assets:Bank:Everyday
+  split2 = 50.00 in Assets:Bank:Savings
+}
+
+rowA --> pair
+rowB --> pair
+pair --> tx : written as
+@enduml

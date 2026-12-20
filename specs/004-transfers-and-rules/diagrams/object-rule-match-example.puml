@@ -1,0 +1,31 @@
+@startuml
+title Object diagram: a worked synthetic rule-match example (FR-010, FR-011, FR-013)
+
+object "row : Imported Transaction" as row {
+  account = Assets:Bank:Everyday
+  date = 2026-11-12
+  amount = -24.50
+  narrative = "GREENFIELD GROCER 0441"
+}
+
+object "rule1 : Category Rule" as rule1 {
+  pattern = "GREENFIELD GROCER"
+  target account = Expenses:Groceries
+  order = 1
+}
+
+object "rule2 : Category Rule" as rule2 {
+  pattern = "GROCER"
+  target account = Expenses:Food:Other
+  order = 2
+}
+
+object "outcome : Categorisation Outcome" as outcome {
+  matched rule = rule1
+  target account = Expenses:Groceries
+}
+
+row --> rule1 : matches
+row --> rule2 : also matches
+rule1 --> outcome : wins (first in file order, FR-011)
+@enduml

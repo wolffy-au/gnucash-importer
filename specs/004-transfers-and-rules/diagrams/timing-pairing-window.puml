@@ -1,0 +1,21 @@
+@startuml
+title Timing: the transfer pairing window (FR-001)
+
+robust "Account A row" as A
+robust "Account B row" as B
+
+@0
+A is Idle
+B is Idle
+
+@2
+A is "-50.00 posted"
+
+@5
+B is "+50.00 posted"
+
+@9
+B is Idle
+
+@5 <-> @9 : pairing window\n(3 days, same as\nPOSSIBLE_DUPLICATE_DAYS)
+@enduml
