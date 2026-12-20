@@ -105,7 +105,7 @@ mirrors.
 
 ![Design-level class diagram of the extended duplicate/write types](diagrams/class-data-model.svg)
 
-*Design: the two extensions (`DuplicateClassification.AMOUNT_MISMATCH`,
-`DuplicateResult.matched_transaction_guid`) and the one new function,
-`correct_amount_mismatches`, against the unchanged existing types. Source:
+*Design: the three extensions (`DuplicateClassification.AMOUNT_MISMATCH`,
+`DuplicateResult.matched_transaction_guid`, `ImportBatch.corrections`) and the one new
+function, `correct_amount_mismatches`, against the unchanged existing types. Source:
 [`diagrams/class-data-model.puml`](diagrams/class-data-model.puml).*
