@@ -1,15 +1,15 @@
-generated: '2026-12-19'
+generated: '2026-12-20'
 generator: claude-sonnet-5
 topics:
   overview:
     title: Project Overview
     page: wiki/overview.md
-    built: '2026-12-19'
+    built: '2026-12-20'
     sources:
       files:
         README.md:
-          sha256: b9138ada7f3d8fad7f9a909720d944d8dc0e9c9f860e89bc387a01d9016dd4d8
-          lines: 170
+          sha256: 0759eb4005e36ff2bb43dd950be591dbe364990945d5f7d2ec032ff6bad48571
+          lines: 197
         SECURITY.md:
           sha256: 7adcea17d805aea21a6314991e67f496db0bb786eea72013fa449b5dc4db0b8f
           lines: 60
@@ -17,39 +17,39 @@ topics:
   architecture:
     title: Architecture & Technical Design
     page: wiki/architecture.md
-    built: '2026-12-19'
+    built: '2026-12-20'
     sources:
       files:
         AGENTS.md:
-          sha256: f662d4074c1cf277163f4c95556610e7517c1770cbec58f14ead588366cdf07a
-          lines: 96
+          sha256: fc79bd0a42f13831d711fdda5c7c6156d35cf996ae59df32e98a889cb9a25bf3
+          lines: 101
         specs/TECHNICAL.md:
-          sha256: 10e8329fb1d246d3e754c78eb0cb8dce3ec99b1ad77fa17dd5e14f61549dc390
-          lines: 149
+          sha256: 6b27ac0baa798fb76327e0dd557f7a967032f5baabb58e9c3694f9f8f3539e8c
+          lines: 153
         src/gnucash_importer/__init__.py:
           sha256: d4833a2e77640001a160c89517cf5df971b49e4b188204446ee9e0b390c0b577
           lines: 1
         src/gnucash_importer/book.py:
-          sha256: c0de84702d906f3aa1e2ac8064b49b4fd7d36514ff9e2405da198b5e65c20908
-          lines: 309
+          sha256: 38614bbcdb51721a5895cb4d4b6e83f69f17ff5b87f6fc5ce0f5f10980e87159
+          lines: 317
         src/gnucash_importer/cli.py:
-          sha256: dd61d7c1f56aaf453f9b4c4978c94e39f13018a73c7dc0d906bde2b0903ec614
-          lines: 577
+          sha256: 7ab1e89869a705dc16d1b89f170d80e7f8828fd391915c58049b356186d7c4dd
+          lines: 802
         src/gnucash_importer/duplicate.py:
-          sha256: 951210911e47bbf4aea6af0423f94717c2e7f4cdc68ea9604ecc60093fd9388d
-          lines: 125
+          sha256: 8e911a3af7e10f7bfd6d089aa43e38131d23b9e9bcba54fe8f00340ec2ca59a8
+          lines: 197
         src/gnucash_importer/errors.py:
-          sha256: eceb39389aa31ad42ad35050d8cb9ad722744bcf482746c2ff334ba89e38c933
-          lines: 69
+          sha256: 3d7db0f238f3a860c4ee66c743669d13bb33eb8f2ab70484bf05e5a467c4a457
+          lines: 73
         src/gnucash_importer/import_write.py:
-          sha256: 790bb2eeb920a95f165525ab0bd17b0cc5cfd4769ab6ff27ee6e08b1443ba8ae
-          lines: 293
+          sha256: 2a054affc65af6cfbc3ca9254157ab62c38aa2ba2ab07300c116f45f770cd9f4
+          lines: 484
         src/gnucash_importer/mapping.py:
-          sha256: 93ce60168c2925e6c7d79c6d4c8990c6072710cc76ed242f28fc2311b0732322
-          lines: 108
+          sha256: 8c221229c22aca804ec5ffe62f7d24ec0808792d8779fd6666430f70ab0858e4
+          lines: 114
         src/gnucash_importer/models.py:
-          sha256: cfe5b371bf7ef8f06760d42fee481272cd51ea19f767ed9959911a696259460d
-          lines: 124
+          sha256: d7232e7d02b079f2db455ec0faebb9a5a002ca700a8a6b6346c3dba5ef52dcef
+          lines: 168
         src/gnucash_importer/parsers/__init__.py:
           sha256: eead263ae6ee215613c991604594a9e7d808e8ce46c86d510ed302f7cb05f7c8
           lines: 1
@@ -62,31 +62,37 @@ topics:
         src/gnucash_importer/reconcile.py:
           sha256: 43f330435b3d29e210ba4d8752712ecacec28260dd3aaf36709cbf272630e637
           lines: 138
+        src/gnucash_importer/rules.py:
+          sha256: 86ac3d26b0721b8a5c219a5e2510b150e61dc5c9847e5c8210c4dc12756f8b52
+          lines: 158
         src/gnucash_importer/summary.py:
           sha256: 8e8c834d404f8f62b32f6558e369b45e2bad5c21b448354f331606992d8c93d7
           lines: 238
+        src/gnucash_importer/transfer.py:
+          sha256: 842da952bf42cd8caeff618222b39758218828158ce78e423773d989105be2f1
+          lines: 111
       urls: {}
   development-workflow:
     title: Development Workflow
     page: wiki/development-workflow.md
-    built: '2026-12-19'
+    built: '2026-12-20'
     sources:
       files:
-        .specify/memory/constitution.md:
-          sha256: d1ce46fd9a17be2fdc7792e3e64e3b7ef65c6152552af059c8a79a543e4d4239
-          lines: 98
         AGENTS.md:
-          sha256: f662d4074c1cf277163f4c95556610e7517c1770cbec58f14ead588366cdf07a
-          lines: 96
+          sha256: fc79bd0a42f13831d711fdda5c7c6156d35cf996ae59df32e98a889cb9a25bf3
+          lines: 101
         scripts/pre_commit_checks.sh:
           sha256: 640146860f1d36a4ede587736c3ec57f6f93c4b4467f9b8d9102d066ed94aa48
           lines: 46
         scripts/pre_push_checks.sh:
-          sha256: 41eee3843225b5e833ddcf9dc4531a4a924b543a94cd29e8b745e5c933c140de
-          lines: 48
+          sha256: f2b731691982f90cc979846ee5a2fba62f90ee04d322683c331e3a006425aedf
+          lines: 56
         scripts/prepare_gnucash_reconcile_validation.sh:
           sha256: 85d762fd0693e6e9a026f2dd8b0e6ffd51a3a331ebfb4ada12d27e773f247e27
           lines: 68
+        .specify/memory/constitution.md:
+          sha256: 57d8e95bd42bd97ca196a1bcd5dc2f3a4742abd492a0246dc8802e5f82646125
+          lines: 123
       urls: {}
   release-process:
     title: Release Process
@@ -178,4 +184,35 @@ topics:
         .claude/skills/README.md:
           sha256: 314c67ab84cda43a65044c2240f4d29d8e8f0928a0489d3a517fe76e462599fc
           lines: 88
+      urls: {}
+  feature-transfers-and-rules:
+    title: 'Feature: Transfer Pairing & Categorisation Rules (004)'
+    page: wiki/feature-transfers-and-rules.md
+    built: '2026-12-20'
+    sources:
+      files:
+        specs/004-transfers-and-rules/spec.md:
+          sha256: c4694826190cc53c464d3d730878575a08b266ab1d1822a6f7738c222c6ba37d
+          lines: 302
+        specs/004-transfers-and-rules/plan.md:
+          sha256: 67147c0867bc4737cf99ef480c88cf66747416d34cf2a34674c6dcc5b38257f1
+          lines: 192
+        specs/004-transfers-and-rules/data-model.md:
+          sha256: f5f6c1730e95e78d7b1ee23337aca7a6f3a89df635fcf8ce4e962bcd3ffbe920
+          lines: 106
+        specs/004-transfers-and-rules/research.md:
+          sha256: 4ddee0af2f935252f12d945311d2eb7732004554ee9a479f725ac0ba084519b5
+          lines: 163
+        specs/004-transfers-and-rules/quickstart.md:
+          sha256: 754f9f76f0849f0ec24a7542b93388cd66d208261b9919db67899ea12c68c907
+          lines: 120
+        specs/004-transfers-and-rules/tasks.md:
+          sha256: 82ca591a351c4f9e3bcabf920f687e03e53b9a66df92fd71846458265879dc62
+          lines: 362
+        specs/004-transfers-and-rules/checklists/requirements.md:
+          sha256: e7119dc087cac706f01181d51cb9bed9cbcf2ebc24365f3a5f6a21a372b7ea96
+          lines: 39
+        specs/004-transfers-and-rules/contracts/cli.md:
+          sha256: 1308f86f4260ab49f71c90fe33c9317ec822860ef4499a0ae5cb0a7b9881a104
+          lines: 70
       urls: {}

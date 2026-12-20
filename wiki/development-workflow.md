@@ -1,6 +1,6 @@
 ---
 title: Development Workflow
-generated: 2026-12-19
+generated: 2026-12-20
 generator: claude-sonnet-5
 sources:
   - AGENTS.md
@@ -87,7 +87,10 @@ beside it, skipping the check with a warning if `plantuml` is not installed
 
 Runs the fast gate first, then `pytest --cov-fail-under=80`, a grep for tracked financial-data
 file extensions (`.gnucash`, `.csv`, `.qif`, `.ofx`, `.qfx`) outside `tests/fixtures/` (fails the
-gate if anything leaks), a `pip-audit` pass against the exported lock file, and — only when
+gate if anything leaks), a second check matching a tracked `rules.toml` by exact name rather
+than extension — so the shipped `src/gnucash_importer/formats.toml` default format definition
+is never caught by it — outside `tests/fixtures/`, a `pip-audit` pass against the exported lock
+file, and — only when
 `SNYK_TOKEN` is available in the environment or the gitignored `.env` — `snyk test` and
 `snyk code test` with a high-severity threshold. Snyk is skipped with a warning when no token is
 set, since it runs locally only, never in CI (`scripts/pre_push_checks.sh`;
@@ -108,7 +111,7 @@ changes application behaviour; it exits with instructions to install `gnucash`, 
 
 ## Hard rules
 
-- **Never commit real financial data**: bank exports, `.gnucash` books, `rules.json`. Tests use
+- **Never commit real financial data**: bank exports, `.gnucash` books, `rules.toml`. Tests use
   synthetic fixtures. `.gitignore` and `pre_push_checks.sh` enforce this; neither should be
   weakened.
 - **Writes are dry-run by default.** The book is backed up before any `--apply`, and existing

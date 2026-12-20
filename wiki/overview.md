@@ -1,6 +1,6 @@
 ---
 title: Project Overview
-generated: 2026-12-19
+generated: 2026-12-20
 generator: claude-sonnet-5
 sources:
   - README.md
@@ -97,7 +97,8 @@ Full command and formats-file contracts live under `specs/001-bank-csv-parser/co
 ```sh
 gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
     [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
-    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...]
+    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...] \
+    [--allow-imbalance-adjustment] [--rules FILE]
 ```
 
 `import` takes the same export, format and account options as `read`, then checks each row
@@ -116,8 +117,17 @@ against the book for duplicates and reconciles opening/closing balances, before 
   that already existed in the book does not. A GnuCash lock blocks apply with no change to the
   book.
 - Account numbers and `online_id` values are only ever shown by their last 4 digits.
+- Before categorisation, every pair of new rows with exactly opposite amounts in two different
+  accounts within 3 days is treated as one transfer between the user's own accounts and written
+  as a single transaction with a real split in each account — never through Imbalance. A row
+  with more than one equally valid candidate is reported, not guessed.
+- `--rules FILE` names a TOML file of `[[rule]]` tables (`pattern`, `account`), matched in file
+  order as a case-insensitive substring of each unpaired row's narrative; the first match routes
+  that row to its account instead of Imbalance. A bad path is a usage error; malformed TOML or a
+  rule naming a missing/placeholder account blocks the whole run.
 
-Full details: see [Feature: MVP Import & Reconcile](feature-mvp-import-reconcile.md).
+Full details: see [Feature: MVP Import & Reconcile](feature-mvp-import-reconcile.md) and
+[Feature: Transfer Pairing & Categorisation Rules](feature-transfers-and-rules.md).
 
 ### Exit codes
 

@@ -91,7 +91,7 @@ the [formats file contract](specs/001-bank-csv-parser/contracts/formats-file.md)
 gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
     [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
     [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...] \
-    [--allow-imbalance-adjustment]
+    [--allow-imbalance-adjustment] [--rules FILE]
 ```
 
 `import` takes the same export, format and account options as `read`, then checks each row
@@ -125,9 +125,23 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   account, old and new amount, both in the dry-run preview and in the success line of an
   apply that corrected one or more splits.
 - Account numbers and `online_id` values are only ever shown by their last 4 digits.
+- Before categorisation, every pair of new rows with exactly opposite amounts in two
+  different accounts within 3 days is treated as one transfer between the user's own
+  accounts and written as a single transaction with a real split in each account — never
+  through Imbalance. A row with more than one equally valid candidate is never guessed: it
+  and every candidate are reported under "Ambiguous transfer candidates" and categorised
+  normally instead.
+- `--rules FILE` names a TOML file of `[[rule]]` tables (`pattern`, `account`), checked in
+  file order as a case-insensitive substring of each unpaired row's narrative; the first
+  match routes that row to its account instead of Imbalance. A path that can't be opened is
+  a usage error; malformed TOML or a rule naming a missing or placeholder account blocks the
+  whole run (data error), even if another rule in the same file would have matched. Every
+  unpaired row's outcome, matched or not, is named in the preview; the summary reports how
+  many remain uncategorised.
 
-Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md)
-and its [opt-in split correction extension](specs/003-imbalance-adjustment/contracts/cli.md).
+Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md),
+its [opt-in split correction extension](specs/003-imbalance-adjustment/contracts/cli.md), and
+[transfer pairing and categorisation rules](specs/004-transfers-and-rules/contracts/cli.md).
 
 ### Exit codes
 

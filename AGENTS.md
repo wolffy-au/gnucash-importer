@@ -31,7 +31,7 @@ tests/                  # one test_<module>.py per module, positive + negative c
 tests/fixtures/         # SYNTHETIC data only
 scripts/                # pre_commit_checks.sh, pre_push_checks.sh, check_commit_messages.py
 specs/                  # Spec Kit feature specs (001-bank-csv-parser, 002-mvp-import-reconcile,
-                        # 003-imbalance-adjustment)
+                        # 003-imbalance-adjustment, 004-transfers-and-rules)
 .claude/                # tracked agents/ and skills/ (everything else there is local)
 .specify/               # Spec Kit: memory/ and speckit.lock tracked, scaffolding regenerated
 ```
