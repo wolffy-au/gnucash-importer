@@ -5,6 +5,7 @@ import logging
 import sys
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
@@ -101,6 +102,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SOURCE_FILE:LINE",
         help="accept one possible duplicate reported at this source file and line; repeatable",
     )
+    import_command.add_argument(
+        "--allow-imbalance-adjustment",
+        action="store_true",
+        help="correct every identified amount-mismatch split instead of blocking --apply",
+    )
     reconcile = commands.add_parser(
         "reconcile",
         help="preview or apply reconciled-state updates",
@@ -170,7 +176,12 @@ def _run_import(
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
     to_write = _rows_to_write(duplicates, accepted)
-    reconciliations = _reconcile_all(result.summaries, existing, to_write)
+    mismatches = tuple(
+        r for r in duplicates if r.classification is DuplicateClassification.AMOUNT_MISMATCH
+    )
+    corrections = mismatches if (args.apply and args.allow_imbalance_adjustment) else ()
+    reconciliation_rows = to_write + _correction_deltas(corrections)
+    reconciliations = _reconcile_all(result.summaries, existing, reconciliation_rows)
     print_result(result, len(args.exports), sys.stdout)
     print_duplicate_preview(duplicates, sys.stdout)
     print_reconciliation_preview(reconciliations, sys.stdout)
@@ -192,7 +203,9 @@ def _run_import(
         if (r.incoming.source_file, r.incoming.source_line) in accepted
     )
     try:
-        batch = apply_batch(args.book, tuple(args.exports), new_rows, accepted_rows)
+        batch = apply_batch(
+            args.book, tuple(args.exports), new_rows, accepted_rows, corrections=corrections
+        )
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
     try:
@@ -207,7 +220,43 @@ def _run_import(
         )
         return EXIT_RECONCILIATION
     print(f"Wrote {len(batch.transactions)} transaction(s); backup at {batch.backup_path}")
+    _print_corrections(batch.corrections, sys.stdout)
     return EXIT_OK
+
+
+def _correction_deltas(corrections: Sequence[DuplicateResult]) -> tuple[ImportedTransaction, ...]:
+    """A synthetic row per correction, carrying only the balance change it will make.
+
+    Lets `reconcile_account` (unchanged, research.md D-001) see the corrected closing
+    balance before any write happens: adding `new_amount - old_amount` to the account's
+    existing total is exactly what replacing the matched split's amount would do.
+    """
+    return tuple(
+        replace(result.incoming, amount=result.incoming.amount - result.matched_splits[0].amount)
+        for result in corrections
+    )
+
+
+def _print_corrections(corrections: Sequence[DuplicateResult], out: TextIO) -> None:
+    """Name every corrected account with its old and new amount (FR-010)."""
+    for result in corrections:
+        old = result.matched_splits[0].amount
+        new = result.incoming.amount
+        print(
+            f"  corrected {result.incoming.account.full_name}: "
+            f"{_money(_as_currency(old))} -> {_money(_as_currency(new))}",
+            file=out,
+        )
+
+
+def _as_currency(value: Decimal) -> Decimal:
+    """Round a book-derived amount up to 2 decimal places for display (import_write._money).
+
+    A split read back from the book can divide down to a bare integer (`Decimal("100")`),
+    unlike a bank-CSV-parsed amount, which already carries its original decimal places.
+    """
+    exponent = value.as_tuple().exponent
+    return value.quantize(Decimal("0.01")) if isinstance(exponent, int) and exponent > -2 else value
 
 
 def _run_reconcile(
@@ -526,17 +575,32 @@ def print_duplicate_preview(duplicates: Sequence[DuplicateResult], out: TextIO) 
         for result in duplicates
         if result.classification is DuplicateClassification.POSSIBLE_DUPLICATE
     ]
-    if not possible:
+    if possible:
+        print(file=out)
+        print("Possible duplicates (accept with --accept-possible-duplicate FILE:LINE):", file=out)
+        for result in possible:
+            row = result.incoming
+            matched = result.matched_splits[0] if result.matched_splits else None
+            online_id = _mask_tail(matched.online_id if matched else None)
+            print(
+                f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
+                f"{format(row.amount, 'f')}  {row.narrative}  online_id {online_id}",
+                file=out,
+            )
+    mismatches = [
+        result
+        for result in duplicates
+        if result.classification is DuplicateClassification.AMOUNT_MISMATCH
+    ]
+    if not mismatches:
         return
     print(file=out)
-    print("Possible duplicates (accept with --accept-possible-duplicate FILE:LINE):", file=out)
-    for result in possible:
-        row = result.incoming
-        matched = result.matched_splits[0] if result.matched_splits else None
-        online_id = _mask_tail(matched.online_id if matched else None)
+    print("Amount mismatches (--allow-imbalance-adjustment corrects the existing split):", file=out)
+    for result in mismatches:
+        old = _as_currency(result.matched_splits[0].amount)
+        new = _as_currency(result.incoming.amount)
         print(
-            f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
-            f"{format(row.amount, 'f')}  {row.narrative}  online_id {online_id}",
+            f"  {result.incoming.account.full_name}  old {_money(old)} -> new {_money(new)}",
             file=out,
         )
 

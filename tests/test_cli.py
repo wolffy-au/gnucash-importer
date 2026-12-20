@@ -673,6 +673,158 @@ def test_import_apply_post_write_mismatch_keeps_written_rows(
     )
 
 
+# --- T009-T012: --allow-imbalance-adjustment ---
+
+
+def test_import_apply_without_the_flag_still_blocks_on_amount_mismatch(
+    fixtures_dir: Path, book_path: Path
+) -> None:
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    before = book_path.read_bytes()
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 4
+    assert book_path.read_bytes() == before  # nothing written
+
+
+def test_import_apply_with_the_flag_corrects_the_matched_split(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--allow-imbalance-adjustment",
+            ]
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    everyday = next(
+        account
+        for account in load_book_accounts(book_path).by_guid.values()
+        if account.full_name == "Assets:Bank:Everyday"
+    )
+    opening_transactions = [
+        transaction
+        for transaction in load_existing_transactions(book_path)
+        if transaction.description == "Opening balance"
+    ]
+    assert len(opening_transactions) == 1
+    (opening_split,) = [
+        split for split in opening_transactions[0].splits if split.account_guid == everyday.guid
+    ]
+    assert opening_split.amount == Decimal("99.50")
+
+
+def test_allow_imbalance_adjustment_has_no_effect_with_no_candidates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "apply-clean.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+
+    from fixtures.parser_book import write_book
+
+    book_without_flag = write_book(tmp_path / "book-without-flag.gnucash", gzip=True)
+    rc_without_flag = main(["import", str(export), "--book", str(book_without_flag), "--apply"])
+    out_without_flag = capsys.readouterr().out
+
+    book_with_flag = write_book(tmp_path / "book-with-flag.gnucash", gzip=True)
+    rc_with_flag = main(
+        [
+            "import",
+            str(export),
+            "--book",
+            str(book_with_flag),
+            "--apply",
+            "--allow-imbalance-adjustment",
+        ]
+    )
+    out_with_flag = capsys.readouterr().out
+
+    assert rc_without_flag == rc_with_flag == 0
+
+    def _strip_backup_path(out: str) -> str:
+        return out.split("backup at")[0]
+
+    assert _strip_backup_path(out_without_flag) == _strip_backup_path(out_with_flag)
+
+
+def test_import_apply_post_write_mismatch_keeps_the_correction(
+    fixtures_dir: Path,
+    book_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    real_reconcile_all = cli_module._reconcile_all
+    reconcile_calls = 0
+
+    def disagree_after_write(
+        summaries: Sequence[AccountSummary],
+        existing: Sequence[ExistingTransaction],
+        to_write: Sequence[ImportedTransaction],
+    ) -> list[ReconciliationResult]:
+        nonlocal reconcile_calls
+        reconcile_calls += 1
+        pre_write = real_reconcile_all(summaries, existing, to_write)
+        if reconcile_calls == 1:
+            return pre_write
+        (changed,) = (
+            replace(
+                result,
+                status=ReconciliationStatus.MISMATCH,
+                difference=Decimal("1.00"),
+                introduced_difference=Decimal("1.00"),
+            )
+            for result in pre_write
+        )
+        return [changed]
+
+    monkeypatch.setattr(cli_module, "_reconcile_all", disagree_after_write)
+
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--allow-imbalance-adjustment",
+            ]
+        )
+        == 4
+    )
+    err = capsys.readouterr().err
+    assert "post-write reconciliation mismatch" in err
+    assert "written transactions remain" in err
+
+    everyday = next(
+        account
+        for account in load_book_accounts(book_path).by_guid.values()
+        if account.full_name == "Assets:Bank:Everyday"
+    )
+    opening_transactions = [
+        transaction
+        for transaction in load_existing_transactions(book_path)
+        if transaction.description == "Opening balance"
+    ]
+    assert len(opening_transactions) == 1
+    (opening_split,) = [
+        split for split in opening_transactions[0].splits if split.account_guid == everyday.guid
+    ]
+    assert opening_split.amount == Decimal("99.50")  # the correction was not rolled back
+
+
 @pytest.mark.parametrize("command", ["import", "reconcile"])
 def test_apply_commands_refuse_a_locked_book(
     command: str,

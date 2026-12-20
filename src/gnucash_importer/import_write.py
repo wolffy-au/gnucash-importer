@@ -17,7 +17,7 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import iterparse
 
 from gnucash_importer.errors import UsageError
-from gnucash_importer.models import ImportBatch, ImportedTransaction
+from gnucash_importer.models import DuplicateResult, ImportBatch, ImportedTransaction
 
 GZIP_MAGIC = b"\x1f\x8b"
 DEFAULT_CURRENCY = ("CURRENCY", "AUD")
@@ -201,32 +201,161 @@ def _xml_escape(value: str) -> str:
     )
 
 
-def apply_import(path: Path, rows: tuple[ImportedTransaction, ...]) -> tuple[Path, bytes]:
-    """Back up and atomically write new transactions to a plain or gzip GnuCash book."""
+def _correct_split_amount(xml: str, split_guid: str, new_amount: Decimal) -> str:
+    """Rewrite one split's `<split:value>`/`<split:quantity>` text in place (research.md D-003).
+
+    Mirrors `mark_imported_reconciled`'s technique exactly: split guids are unique across the
+    book, so the match is not scoped to a transaction.
+    """
+    new_fraction = _fraction(new_amount)
+    pattern = (
+        rf'(<trn:split>\s*<split:id type="guid">{re.escape(split_guid)}</split:id>.*?)'
+        r"<split:value>[^<]*</split:value>\s*<split:quantity>[^<]*</split:quantity>"
+        r"(.*?</trn:split>)"
+    )
+    return re.sub(
+        pattern,
+        lambda match: (
+            match.group(1) + f"<split:value>{new_fraction}</split:value>\n"
+            f"      <split:quantity>{new_fraction}</split:quantity>" + match.group(2)
+        ),
+        xml,
+        count=1,
+        flags=re.DOTALL,
+    )
+
+
+def _insert_imbalance_split(
+    xml: str, transaction_guid: str, imbalance_guid: str, amount: Decimal, memo: str
+) -> str:
+    """Insert one new, review-flagged Imbalance split into the matched transaction (D-003)."""
+    fraction = _fraction(amount)
+    split_xml = (
+        "    <trn:split>\n"
+        f'      <split:id type="guid">{_guid()}</split:id>\n'
+        "      <split:reconciled-state>n</split:reconciled-state>\n"
+        f"      <split:memo>{_xml_escape(memo)}</split:memo>\n"
+        f"      <split:value>{fraction}</split:value>\n"
+        f"      <split:quantity>{fraction}</split:quantity>\n"
+        f'      <split:account type="guid">{imbalance_guid}</split:account>\n'
+        "    </trn:split>\n"
+    )
+    pattern = (
+        rf'(<gnc:transaction version="2\.0\.0">\s*<trn:id type="guid">'
+        rf"{re.escape(transaction_guid)}</trn:id>.*?)"
+        r"(</trn:splits>\s*</gnc:transaction>)"
+    )
+    xml, count = re.subn(
+        pattern,
+        lambda match: match.group(1) + split_xml + match.group(2),
+        xml,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if count == 0:
+        raise UsageError("matched transaction not found for amount-mismatch correction")
+    return xml
+
+
+def _money(value: Decimal) -> str:
+    """Render a currency amount with at least 2 decimal places (book values may lose them).
+
+    A book-derived `Decimal` can come back as a bare integer (`Decimal("100")` for a
+    fraction of `10000/100`) once the numerator and denominator are divided down; display
+    text always wants the usual 2-decimal-place currency form. An amount already carrying
+    more precision (e.g. sub-cent) is left exactly as-is.
+    """
+    exponent = value.as_tuple().exponent
+    if isinstance(exponent, int) and exponent > -2:
+        value = value.quantize(Decimal("0.01"))
+    return format(value, "f")
+
+
+def _apply_corrections(
+    xml: str, corrections: tuple[DuplicateResult, ...], imbalance_guid: str
+) -> str:
+    """Correct every `AMOUNT_MISMATCH` split and add its review-flagged Imbalance split."""
+    for correction in corrections:
+        old_amount = correction.matched_splits[0].amount
+        new_amount = correction.incoming.amount
+        imbalance_amount = old_amount - new_amount
+        memo = (
+            "Import adjustment - needs review: corrected from "
+            f"{_money(old_amount)} to {_money(new_amount)}"
+        )
+        xml = _correct_split_amount(xml, correction.matched_splits[0].guid, new_amount)
+        xml = _insert_imbalance_split(
+            xml,
+            correction.matched_transaction_guid or "",
+            imbalance_guid,
+            imbalance_amount,
+            memo,
+        )
+    return xml
+
+
+def correct_amount_mismatches(
+    path: Path, corrections: tuple[DuplicateResult, ...]
+) -> tuple[Path, bytes]:
+    """Correct each matched split in place and add its review-flagged Imbalance split.
+
+    Standalone entry point (own backup + atomic replace), proven round-trip-safe on its own
+    (FR-004, FR-005); `apply_import`/`apply_batch` reuse the same splice to combine a run's
+    corrections and new rows into one backup + atomic replace (FR-008, research.md D-003).
+    """
     path = path.resolve()
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before --apply")
-    if not rows:
+    if not corrections:
         return path, path.read_bytes()  # NOSONAR python:S7632
     imbalance_guid = find_imbalance_guid(path)
     raw = path.read_bytes()  # NOSONAR python:S7632
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
-    currency = _book_currency(xml)
-    insertion = "".join(_transaction_xml(row, imbalance_guid, currency) for row in rows)
-    template = xml.find("<gnc:template-transactions>")
-    closing = xml.find("</gnc:book>")
-    position = template if template >= 0 else closing
-    if position < 0:
-        raise UsageError("not a GnuCash XML book")
-    xml = f"{xml[:position]}{insertion}{xml[position:]}"
-    count = re.search(
-        r'<gnc:count-data cd:type="transaction">(\d+)</gnc:count-data>',
-        xml,
-    )
-    if count is not None:
-        old = int(count.group(1))
-        xml = xml[: count.start(1)] + str(old + len(rows)) + xml[count.end(1) :]
+    xml = _apply_corrections(xml, corrections, imbalance_guid)
+    data = gzip.compress(xml.encode("utf-8")) if compressed else xml.encode("utf-8")
+    backup = backup_book(path)
+    atomic_replace(path, data)
+    return backup, data
+
+
+def apply_import(
+    path: Path,
+    rows: tuple[ImportedTransaction, ...],
+    corrections: tuple[DuplicateResult, ...] = (),
+) -> tuple[Path, bytes]:
+    """Back up and atomically write corrections and new transactions to one book.
+
+    Both kinds of write share one backup + atomic replace (FR-008, research.md D-003): a
+    failed run never leaves the book partially corrected.
+    """
+    path = path.resolve()
+    if is_gnucash_locked(path):
+        raise UsageError("GnuCash has the book open or locked; close it before --apply")
+    if not rows and not corrections:
+        return path, path.read_bytes()  # NOSONAR python:S7632
+    imbalance_guid = find_imbalance_guid(path)
+    raw = path.read_bytes()  # NOSONAR python:S7632
+    compressed = raw.startswith(GZIP_MAGIC)
+    xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
+    if corrections:
+        xml = _apply_corrections(xml, corrections, imbalance_guid)
+    if rows:
+        currency = _book_currency(xml)
+        insertion = "".join(_transaction_xml(row, imbalance_guid, currency) for row in rows)
+        template = xml.find("<gnc:template-transactions>")
+        closing = xml.find("</gnc:book>")
+        position = template if template >= 0 else closing
+        if position < 0:
+            raise UsageError("not a GnuCash XML book")
+        xml = f"{xml[:position]}{insertion}{xml[position:]}"
+        count = re.search(
+            r'<gnc:count-data cd:type="transaction">(\d+)</gnc:count-data>',
+            xml,
+        )
+        if count is not None:
+            old = int(count.group(1))
+            xml = xml[: count.start(1)] + str(old + len(rows)) + xml[count.end(1) :]
     data = gzip.compress(xml.encode("utf-8")) if compressed else xml.encode("utf-8")
     backup = backup_book(path)
     atomic_replace(path, data)
@@ -276,18 +405,21 @@ def apply_batch(
     exports: tuple[Path, ...],
     new_rows: tuple[ImportedTransaction, ...],
     accepted_possible_duplicates: tuple[ImportedTransaction, ...] = (),
+    corrections: tuple[DuplicateResult, ...] = (),
 ) -> ImportBatch:
-    """Write `new_rows` and the accepted possible duplicates, and record the batch's traceability.
+    """Write `new_rows`, the accepted possible duplicates and any corrections in one run.
 
-    `ImportBatch.transactions` and `.backup_path` stay empty/None when there was nothing to
-    write.
+    `ImportBatch.transactions`/`.corrections` and `.backup_path` stay empty/None when there
+    was nothing to write (research.md D-003, D-005; FR-007, FR-008).
     """
     rows = new_rows + accepted_possible_duplicates
-    backup, _data = apply_import(path, rows)
+    backup, _data = apply_import(path, rows, corrections)
+    wrote_anything = bool(rows or corrections)
     return ImportBatch(
         exports=exports,
         new_rows=new_rows,
         accepted_possible_duplicates=accepted_possible_duplicates,
         transactions=rows,
-        backup_path=backup if rows else None,
+        corrections=corrections,
+        backup_path=backup if wrote_anything else None,
     )

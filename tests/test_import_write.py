@@ -23,10 +23,16 @@ from gnucash_importer.import_write import (
     apply_batch,
     apply_import,
     backup_book,
+    correct_amount_mismatches,
     find_imbalance_guid,
     mark_imported_reconciled,
 )
-from gnucash_importer.models import BookAccount, DuplicateClassification, ImportedTransaction
+from gnucash_importer.models import (
+    BookAccount,
+    DuplicateClassification,
+    DuplicateResult,
+    ImportedTransaction,
+)
 
 EVERYDAY = BookAccount(
     guid=pb.EVERYDAY_GUID,
@@ -442,3 +448,93 @@ def test_fraction_amount_with_more_than_two_decimal_places(tmp_path: Path) -> No
 def test_fraction_rejects_non_finite_amount() -> None:
     with pytest.raises(ValueError, match="finite Decimal"):
         _fraction(Decimal("NaN"))
+
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["plain", "gzip"])
+def test_correct_amount_mismatches_rewrites_split_and_adds_imbalance_split(
+    tmp_path: Path, compressed: bool
+) -> None:
+    """T007/T008: an AMOUNT_MISMATCH correction rewrites the split and flags an Imbalance split.
+
+    Covers both the plain and gzip book, and proves every unrelated fragment of the book
+    (lots, price, scheduled transaction) survives, the same as the apply_import round trip.
+    """
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=compressed)
+    before = path.read_bytes()
+    before_text = _read_text(path)
+
+    existing = load_existing_transactions(path)
+    opening_balance = next(t for t in existing if t.description == "Opening balance")
+    everyday_split = next(
+        split for split in opening_balance.splits if split.account_guid == pb.EVERYDAY_GUID
+    )
+    assert everyday_split.amount == Decimal("100.00")
+
+    incoming = _custom_row(
+        EVERYDAY,
+        source_file=tmp_path / "export.csv",
+        bank_id="BANKID-MISMATCH",
+        narrative="Opening balance",
+        day=15,
+    )
+    incoming = ImportedTransaction(
+        account=incoming.account,
+        last4=incoming.last4,
+        date=incoming.date,
+        amount=Decimal("99.50"),
+        narrative=incoming.narrative,
+        bank_category=incoming.bank_category,
+        bank_id=incoming.bank_id,
+        balance_after=incoming.balance_after,
+        format_name=incoming.format_name,
+        source_file=incoming.source_file,
+        source_line=incoming.source_line,
+    )
+    result = DuplicateResult(
+        classification=DuplicateClassification.AMOUNT_MISMATCH,
+        incoming=incoming,
+        matched_splits=(everyday_split,),
+        reason="amount differs from the matched book split",
+        matched_transaction_guid=opening_balance.guid,
+    )
+
+    backup, data = correct_amount_mismatches(path, (result,))
+
+    assert backup.exists()
+    assert backup.read_bytes() == before
+    assert data == path.read_bytes()
+
+    after = load_existing_transactions(path)
+    corrected = next(t for t in after if t.description == "Opening balance")
+    corrected_split = next(
+        split for split in corrected.splits if split.account_guid == pb.EVERYDAY_GUID
+    )
+    assert corrected_split.amount == Decimal("99.50")
+    assert len(corrected.splits) == 3, (
+        "corrected split, original Imbalance split and the new review-flagged split"
+    )
+
+    imbalance_splits = [
+        split for split in corrected.splits if split.account_guid == pb.IMBALANCE_GUID
+    ]
+    assert len(imbalance_splits) == 2
+    assert any(split.amount == Decimal("-100.00") for split in imbalance_splits), (
+        "the original Imbalance split is untouched"
+    )
+    assert any(split.amount == Decimal("0.50") for split in imbalance_splits), (
+        "100.00 - 99.50 keeps the transaction balanced"
+    )
+
+    after_text = _read_text(path)
+    assert "99.50" in after_text
+    assert "100.00" in after_text
+    assert "needs review" in after_text
+
+    for fragment in (
+        f'<lot:id type="guid">{pb.LOT_GUID}</lot:id>',
+        f'<price:id type="guid">{pb.PRICE_GUID}</price:id>',
+        f'<sx:id type="guid">{pb.SCHEDXACTION_GUID}</sx:id>',
+        f'<trn:id type="guid">{pb.TEMPLATE_TRANSACTION_GUID}</trn:id>',
+    ):
+        assert fragment in before_text, "fixture sanity: fragment present before correction"
+        assert fragment in after_text, f"{fragment} must survive the correction"
