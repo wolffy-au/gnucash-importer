@@ -49,6 +49,12 @@ def test_code_type_and_placeholder_are_read(book_path: Path) -> None:
     assert accounts.by_guid[pb.HOME_LOAN_GUID].code is None
 
 
+def test_account_level_online_id_is_read(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    assert accounts.by_guid[pb.HOME_LOAN_GUID].online_id == pb.HOME_LOAN_ONLINE_ID
+    assert accounts.by_guid[pb.EVERYDAY_GUID].online_id is None
+
+
 def test_an_account_with_lots_keeps_its_own_guid(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
     assert accounts.by_guid[pb.SHARES_GUID].full_name == "Assets:Shares"

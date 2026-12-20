@@ -1130,6 +1130,30 @@ def test_reconcile_apply_marks_only_the_tool_imported_split(
     assert opening_split.reconciled_state == "n"
 
 
+def test_import_preview_warns_when_a_bank_id_matches_a_different_account(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A later row mapped to Everyday, carrying Home Loan's already-written bank id, is
+    reported as a probable account mis-mapping rather than silently imported as NEW."""
+    first = _imported_row_export(tmp_path, "import.csv")
+    assert main(["import", str(first), "--book", str(book_path), "--apply"]) == 0
+    capsys.readouterr()
+
+    second = tmp_path / "mismapped.csv"
+    second.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.EVERYDAY_NUMBER},20/11/2026,Unrelated Purchase,30.00,,1070.00,,SER1\n",
+        encoding="utf-8",
+    )
+
+    main(["import", str(second), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "NEW: 1" in out
+    assert "Probable account mis-mappings" in out
+    assert "mapped to Assets:Bank:Everyday" in out
+    assert "Liabilities:Home Loan" in out
+
+
 LONG_ONLINE_ID = "SERIALNUMBER7890"
 
 

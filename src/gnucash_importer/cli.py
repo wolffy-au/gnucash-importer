@@ -4,14 +4,15 @@ import argparse
 import logging
 import sys
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from decimal import Decimal
 from pathlib import Path
+from types import MappingProxyType
 from typing import TextIO
 
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
-from gnucash_importer.duplicate import detect_duplicates
+from gnucash_importer.duplicate import CROSS_ACCOUNT_BANK_ID_REASON, detect_duplicates
 from gnucash_importer.errors import (
     EXIT_OK,
     EXIT_RECONCILIATION,
@@ -28,6 +29,7 @@ from gnucash_importer.mapping import (
     resolve_named,
 )
 from gnucash_importer.models import (
+    BookAccount,
     DuplicateClassification,
     DuplicateResult,
     ExistingSplit,
@@ -183,7 +185,8 @@ def _run_import(
     reconciliation_rows = to_write + _correction_deltas(corrections, existing, result.summaries)
     reconciliations = _reconcile_all(result.summaries, existing, reconciliation_rows)
     print_result(result, len(args.exports), sys.stdout)
-    print_duplicate_preview(duplicates, sys.stdout)
+    accounts = load_book_accounts(args.book)
+    print_duplicate_preview(duplicates, sys.stdout, accounts.by_guid)
     print_reconciliation_preview(reconciliations, sys.stdout)
     if _blocking_mismatch(reconciliations):
         print(
@@ -571,11 +574,17 @@ def _accepted_duplicate_targets(
     return targets
 
 
-def print_duplicate_preview(duplicates: Sequence[DuplicateResult], out: TextIO) -> None:
+def print_duplicate_preview(
+    duplicates: Sequence[DuplicateResult],
+    out: TextIO,
+    accounts: Mapping[str, BookAccount] = MappingProxyType({}),
+) -> None:
     """Print per-classification counts, then each possible duplicate's source file and line.
 
     Account numbers never appear beyond ImportedTransaction.last4; a matched split's online_id
-    is masked to its last 4 characters (contracts/cli.md, FR-008).
+    is masked to its last 4 characters (contracts/cli.md, FR-008). `accounts` (by guid) names
+    the other account in a probable mis-mapping warning; the account's own full name is not
+    privacy-sensitive, only its online_id and number are.
     """
     print(file=out)
     counts = Counter(result.classification for result in duplicates)
@@ -603,14 +612,35 @@ def print_duplicate_preview(duplicates: Sequence[DuplicateResult], out: TextIO) 
         for result in duplicates
         if result.classification is DuplicateClassification.AMOUNT_MISMATCH
     ]
-    if not mismatches:
-        return
-    print(file=out)
-    print("Amount mismatches (--allow-imbalance-adjustment corrects the existing split):", file=out)
-    for result in mismatches:
-        old = format_currency(result.matched_splits[0].amount)
-        new = format_currency(result.incoming.amount)
-        print(f"  {result.incoming.account.full_name}  old {old} -> new {new}", file=out)
+    if mismatches:
+        print(file=out)
+        print(
+            "Amount mismatches (--allow-imbalance-adjustment corrects the existing split):",
+            file=out,
+        )
+        for result in mismatches:
+            old = format_currency(result.matched_splits[0].amount)
+            new = format_currency(result.incoming.amount)
+            print(f"  {result.incoming.account.full_name}  old {old} -> new {new}", file=out)
+    mismapped = [
+        result
+        for result in duplicates
+        if result.classification is DuplicateClassification.NEW
+        and result.reason == CROSS_ACCOUNT_BANK_ID_REASON
+    ]
+    if mismapped:
+        print(file=out)
+        print("Probable account mis-mappings (bank id matches a split elsewhere):", file=out)
+        for result in mismapped:
+            row = result.incoming
+            other = accounts.get(result.matched_splits[0].account_guid)
+            other_name = other.full_name if other is not None else NOT_AVAILABLE
+            print(
+                f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
+                f"{row.narrative}  mapped to {row.account.full_name}, "
+                f"bank id also on a split in {other_name}",
+                file=out,
+            )
 
 
 def _rows_to_write(

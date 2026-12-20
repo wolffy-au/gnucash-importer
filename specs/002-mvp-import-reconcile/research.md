@@ -94,6 +94,52 @@ visible.
 - Automatic rollback to the pre-write backup: rejected because it would silently discard a
   write that may still be correct and masks the underlying race.
 
+## Decision: account-level `online_id` as a mapping source (issue #7)
+
+**Decision**: Read `BookAccount.online_id` (the account's own `online_id` slot — same key as the
+split-level slot, `book.py::_ONLINE_ID_KEY`) for read-only visibility and for the cross-account
+mis-mapping check below, but do not add it to `mapping.resolve_account` as a third way to match
+an export row's account value. A bank_id that matches a split's `online_id` in an account other
+than the one the row was mapped to is reported (`DuplicateClassification.NEW` with
+`duplicate.CROSS_ACCOUNT_BANK_ID_REASON`), not auto-corrected: the import still runs, the mapping
+decision stays with the user.
+
+**Rationale**: GnuCash's own importers build an account's `online_id` differently per import
+method, confirmed from the GnuCash OFX/AqBanking source and mailing-list threads (2026-12-20):
+the OFX importer uses libofx's `ACCTID` (+ `ACCTKEY` when libofx supplies one, with a documented
+trailing-space quirk when it does not), while AqBanking builds roughly `bankcode + accountnumber`.
+Neither resembles what a bank CSV export's account column holds in this project's own formats
+(`Serial`-style ids are per-transaction bank ids, not account numbers formatted either of those
+ways). Treating account `online_id` as a mapping source would either never fire (dead weight) or,
+worse, fire on a coincidental digit overlap with the wrong account — unacceptable for a tool that
+writes into a real household's book. The existing CSV-account-map and account-code sources
+remain the only ways `resolve_account` matches an export row to an account.
+
+**Open question answers (from the issue)**:
+- *Do GnuCash's OFX and CSV importers write different `online_id` formats for the same bank?*
+  Yes for OFX vs. AqBanking (the two importer paths GnuCash itself ships with online-banking
+  support; a bank CSV export is read by neither — this project's own parser handles CSV).
+  Switching import method for the same account produces a different `online_id` and breaks
+  prior matching (gnucash-devel, 2015-11, "semantics of importer account_id"). This project's own
+  equality check (split-level `bank_id` == `online_id`) is unaffected: it compares the export's
+  per-transaction bank id against a split's `online_id`, which keeps whatever format the id had
+  when a prior tool run or GnuCash import wrote it; it is only the *account-level* id whose format
+  varies by import path, which is exactly why it is not used for mapping (above).
+- *Should a bank id matching in a different account be reported as a probable mis-mapping?*
+  Yes — implemented as described above, surfaced in `import`'s preview under "Probable account
+  mis-mappings".
+
+**Alternatives considered**:
+- Match CSV export account values against `BookAccount.online_id` directly: rejected per the
+  format-mismatch rationale above.
+- Silently leave a cross-account bank-id match as plain `NEW`: rejected — it would hide a likely
+  account-mapping mistake (e.g. the wrong `--account`, or a CSV account-map entry pointing at the
+  wrong account) that duplicate detection is well placed to notice, since it already has both
+  the incoming bank id and every account's splits in hand.
+- Block the import on a cross-account match: rejected as too strong — the id format is
+  heuristic (a short bank "Serial" value could coincidentally recur), so this stays a warning the
+  user can act on, not a hard failure.
+
 ## Decision: reconciled state scope
 
 **Decision**: Option B. Mark only splits written by this tool. Do not amend the constitution.

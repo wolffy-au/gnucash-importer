@@ -41,6 +41,7 @@ _ACCOUNT_TAG = f"{_GNC}account"
 _STOP_TAGS = frozenset({f"{_GNC}transaction", f"{_GNC}template-transactions"})
 _ROOT_TYPE = "ROOT"
 _PLACEHOLDER_KEY = "placeholder"
+_ONLINE_ID_KEY = "online_id"
 _IMPORT_MAP_KEY = "import-map"
 _CSV_MAP_KEY = "csv-account-map"
 _TRUE = "true"
@@ -77,6 +78,7 @@ class _RawAccount:
     code: str | None
     parent: str | None
     placeholder: bool
+    online_id: str | None
     csv_map: tuple[tuple[str, str], ...]
 
 
@@ -227,12 +229,16 @@ def _read_accounts(stream: BinaryIO | gzip.GzipFile, path: Path) -> dict[str, _R
 
 def _parse_account(element: Element) -> _RawAccount:
     placeholder = False
+    online_id: str | None = None
     csv_map: list[tuple[str, str]] = []
     for slot in element.iterfind("act:slots/slot", _NAMESPACES):
         key = slot.findtext(_SLOT_KEY, default="", namespaces=_NAMESPACES)
         if key == _PLACEHOLDER_KEY:
             value = slot.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES)
             placeholder = value.strip().lower() == _TRUE
+        elif key == _ONLINE_ID_KEY:
+            value = slot.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES).strip()
+            online_id = value or None
         elif key == _IMPORT_MAP_KEY:
             csv_map.extend(_csv_map_entries(slot))
     return _RawAccount(
@@ -242,6 +248,7 @@ def _parse_account(element: Element) -> _RawAccount:
         code=element.findtext("act:code", namespaces=_NAMESPACES) or None,
         parent=element.findtext("act:parent", namespaces=_NAMESPACES),
         placeholder=placeholder,
+        online_id=online_id,
         csv_map=tuple(csv_map),
     )
 
@@ -273,6 +280,7 @@ def _book_accounts(raw: Mapping[str, _RawAccount]) -> dict[str, BookAccount]:
             account_type=account.account_type,
             code=account.code,
             placeholder=account.placeholder,
+            online_id=account.online_id,
         )
     return accounts
 
