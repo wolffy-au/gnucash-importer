@@ -1,0 +1,59 @@
+@startuml
+title Design-level class diagram: new and extended models (research.md D-006)
+
+class ImportedTransaction {
+  account : BookAccount
+  last4 : str | None
+  date : date
+  amount : Decimal
+  narrative : str
+  bank_id : str | None
+  ..unchanged fields omitted..
+}
+
+class CategoryRule {
+  pattern : str
+  target_account : BookAccount
+}
+
+class CategorisationOutcome {
+  row : ImportedTransaction
+  matched_rule : CategoryRule | None
+  target_account_guid : str
+}
+
+class TransferPair {
+  row_a : ImportedTransaction
+  row_b : ImportedTransaction
+}
+
+class TransferPairingResult {
+  pairs : tuple[TransferPair, ...]
+  ambiguous : tuple[ImportedTransaction, ...]
+}
+
+class ImportBatch {
+  exports : tuple[Path, ...]
+  new_rows : tuple[ImportedTransaction, ...]
+  accepted_possible_duplicates : tuple[ImportedTransaction, ...]
+  transactions : tuple[ImportedTransaction, ...]
+  corrections : tuple[DuplicateResult, ...]
+  transfer_pairs : tuple[TransferPair, ...]
+  categorisations : tuple[CategorisationOutcome, ...]
+  backup_path : Path | None
+}
+
+class RulesFileError {
+  file : Path
+  problems : tuple[Problem, ...]
+}
+
+CategorisationOutcome "many" --> "0..1" CategoryRule : matched_rule
+CategorisationOutcome "1" --> "1" ImportedTransaction : row
+TransferPair "1" --> "2" ImportedTransaction : row_a, row_b
+TransferPairingResult "1" o-- "many" TransferPair : pairs
+TransferPairingResult "1" o-- "many" ImportedTransaction : ambiguous
+ImportBatch "1" o-- "many" TransferPair : transfer_pairs
+ImportBatch "1" o-- "many" CategorisationOutcome : categorisations
+RulesFileError ..> CategoryRule : names the offending rule
+@enduml

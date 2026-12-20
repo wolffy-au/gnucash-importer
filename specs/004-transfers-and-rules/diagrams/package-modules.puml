@@ -1,0 +1,62 @@
+@startuml package-modules
+title Package diagram - source and test package boundaries (adds transfer, rules)
+skinparam packageStyle rectangle
+
+package "src.gnucash_importer" as App {
+  package "parsers" as AppParsers {
+  }
+  class cli
+  class book
+  class models
+  class errors
+  class duplicate
+  class reconcile
+  class import_write
+  class summary
+  class mapping
+  class transfer
+  class rules
+}
+
+package "tests" as Tests {
+  class test_duplicate
+  class test_reconcile
+  class test_import_write
+  class test_book
+  class test_transfer
+  class test_rules
+  package "fixtures" as Fixtures {
+  }
+}
+
+package "external" as External {
+  class defusedxml
+  class "stdlib decimal/datetime" as Stdlib
+  class "stdlib tomllib" as TomlLib
+}
+
+App ..> External : depends on
+Tests ..> App : exercises
+Tests ..> Fixtures : uses synthetic data
+book ..> defusedxml
+duplicate ..> Stdlib
+reconcile ..> Stdlib
+reconcile ..> duplicate : BANK_ID_MATCH_REASON
+transfer ..> Stdlib
+transfer ..> models
+rules ..> TomlLib
+rules ..> book : BookAccounts.by_full_name()
+rules ..> errors : RulesFileError
+
+note bottom of import_write
+  Minimal text-splice writer: no gnewcash
+  dependency. Second-split account is now a
+  parameter; a new builder writes transfer
+  pairs as two real-account splits.
+end note
+
+note bottom of transfer
+  Pure, book-free: only consumes rows
+  duplicate.py already classified NEW.
+end note
+@enduml

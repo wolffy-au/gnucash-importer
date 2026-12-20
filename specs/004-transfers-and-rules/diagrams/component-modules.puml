@@ -1,0 +1,63 @@
+@startuml component-modules
+title Component diagram - import, reconcile, transfer pairing and rules modules
+skinparam componentStyle rectangle
+
+package "gnucash_importer" {
+  [cli] as CLI
+  [book] as Book
+  [models] as Models
+  [errors] as Errors
+  [duplicate] as Duplicate
+  [reconcile] as Reconcile
+  [import_write] as ImportWrite
+  [summary] as Summary
+  [mapping] as Mapping
+  [parsers] as Parsers
+  [transfer] as Transfer
+  [rules] as Rules
+}
+
+component "defusedxml" as DefusedXml
+component "stdlib tomllib" as TomlLib
+
+CLI --> Parsers : parse export rows
+CLI --> Mapping : resolve accounts
+CLI --> Book : read existing splits/transactions
+CLI --> Duplicate : classify rows
+CLI --> Transfer : find transfer pairs among NEW rows
+CLI --> Rules : load, validate, match rules
+CLI --> Reconcile : compare balances
+CLI --> ImportWrite : preview / apply
+CLI --> Summary : masked output
+CLI --> Errors : exit codes
+CLI --> Models : DuplicateResult, TransferPair, CategorisationOutcome, ...
+
+Duplicate --> Models : DuplicateResult, IncomingRow
+Transfer --> Models : TransferPair, TransferPairingResult
+Rules --> Models : CategoryRule, CategorisationOutcome
+Rules --> Errors : RulesFileError
+Rules --> Book : BookAccounts.by_full_name() (FR-009)
+Rules --> TomlLib : parse the rules file
+Reconcile --> Models : ReconciliationResult
+Reconcile --> Duplicate : BANK_ID_MATCH_REASON
+ImportWrite --> Models : ImportBatch, WriteDecision
+Duplicate --> Book : ExistingSplit, ExistingTransaction
+Reconcile --> Book : ExistingSplit, ExistingTransaction
+
+Book --> DefusedXml : streaming read-only parse
+ImportWrite --> Book : lock check, backup source
+
+note right of Transfer
+  Pure, book-free (research.md D-001/D-002):
+  only ever sees rows duplicate.py already
+  classified NEW for this run.
+end note
+
+note right of ImportWrite
+  Minimal text-splice writer (D-001 of spec 002):
+  _transaction_xml's second-split account is now
+  a parameter (D-005), and a new
+  _transfer_transaction_xml builds one
+  two-real-account transaction per TransferPair.
+end note
+@enduml
