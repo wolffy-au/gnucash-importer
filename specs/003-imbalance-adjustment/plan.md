@@ -83,12 +83,9 @@ precedent of keeping design-level types in `data-model.md` rather than `spec.md`
 | Component | Unchanged (see 002) | Below — `specs/002-mvp-import-reconcile`'s own diagram, not redrawn. |
 | Package | Unchanged (see 002) | Below — `specs/002-mvp-import-reconcile`'s own diagram, not redrawn. |
 
-![Design-level class diagram of the extended duplicate/write types](diagrams/class-data-model.svg)
-
-*Design: the three extensions (`DuplicateClassification.AMOUNT_MISMATCH`,
-`DuplicateResult.matched_transaction_guid`, `ImportBatch.corrections`) and the one new
-function, `correct_amount_mismatches`, against the unchanged existing types. Source:
-[`diagrams/class-data-model.puml`](diagrams/class-data-model.puml).*
+The design-level class diagram itself is embedded once, in
+[`data-model.md`](data-model.md#design-level-class-diagram), next to the types it shows — not
+duplicated here, per `specs/002-mvp-import-reconcile`'s own precedent.
 
 ![Component diagram, unchanged from spec 002](../002-mvp-import-reconcile/diagrams/component-modules.svg)
 
