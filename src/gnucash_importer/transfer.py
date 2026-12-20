@@ -30,7 +30,7 @@ def _pair(
 
 def _sort_key(pending: list[ImportedTransaction], index: int) -> tuple[object, ...]:
     row = pending[index]
-    return (row.date, row.source_line)
+    return (row.date, str(row.source_file), row.source_line)
 
 
 def _complete_bipartite_pairs(
