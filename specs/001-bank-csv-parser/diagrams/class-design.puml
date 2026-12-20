@@ -97,6 +97,7 @@ package models {
     account_type : str
     code : str | None
     placeholder : bool
+    online_id : str | None
   }
   class ImportedTransaction <<frozen>> {
     account : BookAccount
