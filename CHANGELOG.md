@@ -1,3 +1,19 @@
+## v0.4.0 (2026-12-20)
+
+### Feat
+
+- **cli**: add transfer pairing and categorisation rules
+- **dedupe**: warn when a bank id matches a split in another account
+
+### Fix
+
+- **dedupe**: reuse the online_id slot-key constant in the split reader
+
+### Refactor
+
+- extract helpers to reduce cognitive complexity
+- **cli**: reuse import_write's Imbalance lookup in categorisation
+
 ## v0.3.0 (2026-12-20)
 
 ### Feat
