@@ -21,7 +21,12 @@ from gnucash_importer.errors import (
     Problem,
     UsageError,
 )
-from gnucash_importer.import_write import apply_batch, format_currency, mark_imported_reconciled
+from gnucash_importer.import_write import (
+    apply_batch,
+    find_imbalance_guid,
+    format_currency,
+    mark_imported_reconciled,
+)
 from gnucash_importer.mapping import (
     ACCOUNT_OPTION,
     AccountMapping,
@@ -190,7 +195,7 @@ def _run_import(
         pairing_result = find_transfer_pairs(new_rows)
         unpaired_rows = _unpaired_rows(new_rows, pairing_result)
         rule_set = _load_rule_set(args.rules, accounts)
-        outcomes = _categorise(unpaired_rows, rule_set, accounts)
+        outcomes = _categorise(unpaired_rows, rule_set, args.book)
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
     to_write = _rows_to_write(duplicates, accepted)
@@ -265,12 +270,12 @@ def _load_rule_set(path: Path | None, accounts: BookAccounts) -> RuleSet | None:
 
 
 def _categorise(
-    rows: Sequence[ImportedTransaction], rule_set: RuleSet | None, accounts: BookAccounts
+    rows: Sequence[ImportedTransaction], rule_set: RuleSet | None, book: Path
 ) -> tuple[CategorisationOutcome, ...]:
     """Match every row against `rule_set`, or route straight to Imbalance (FR-010..FR-012)."""
     if not rows:
         return ()
-    imbalance_guid = _find_imbalance_account_guid(accounts)
+    imbalance_guid = find_imbalance_guid(book)
     outcomes = []
     for row in rows:
         matched = rule_set.match(row.narrative) if rule_set is not None else None
@@ -279,13 +284,6 @@ def _categorise(
             CategorisationOutcome(row=row, matched_rule=matched, target_account_guid=target_guid)
         )
     return tuple(outcomes)
-
-
-def _find_imbalance_account_guid(accounts: BookAccounts) -> str:
-    for account in accounts.by_guid.values():
-        if account.full_name.startswith("Imbalance"):
-            return account.guid
-    raise UsageError("no GnuCash Imbalance account found; create an Imbalance account first")
 
 
 def _correction_deltas(

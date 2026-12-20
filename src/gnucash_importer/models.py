@@ -149,7 +149,9 @@ class ImportBatch:
     exports: tuple[Path, ...]
     new_rows: tuple[ImportedTransaction, ...]
     accepted_possible_duplicates: tuple[ImportedTransaction, ...] = ()
-    transactions: tuple[ImportedTransaction, ...] = ()  # rows actually written, in write order
+    # Imbalance-routed/plain rows written this run, in write order (transfer_pairs and
+    # categorisations below cover the rest of what the run wrote).
+    transactions: tuple[ImportedTransaction, ...] = ()
     corrections: tuple[DuplicateResult, ...] = ()  # AMOUNT_MISMATCH results resolved this run
     transfer_pairs: tuple[TransferPair, ...] = ()  # pairs written this run
     categorisations: tuple[CategorisationOutcome, ...] = ()  # every non-paired row's outcome
