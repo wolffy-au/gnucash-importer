@@ -633,6 +633,77 @@ def _accepted_duplicate_targets(
     return targets
 
 
+def _print_classification_counts(duplicates: Sequence[DuplicateResult], out: TextIO) -> None:
+    counts = Counter(result.classification for result in duplicates)
+    for classification in DuplicateClassification:
+        print(f"{classification.value}: {counts.get(classification, 0)}", file=out)
+
+
+def _print_possible_duplicates(duplicates: Sequence[DuplicateResult], out: TextIO) -> None:
+    possible = [
+        result
+        for result in duplicates
+        if result.classification is DuplicateClassification.POSSIBLE_DUPLICATE
+    ]
+    if not possible:
+        return
+    print(file=out)
+    print("Possible duplicates (accept with --accept-possible-duplicate FILE:LINE):", file=out)
+    for result in possible:
+        row = result.incoming
+        matched = result.matched_splits[0] if result.matched_splits else None
+        online_id = _mask_tail(matched.online_id if matched else None)
+        print(
+            f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
+            f"{format(row.amount, 'f')}  {row.narrative}  online_id {online_id}",
+            file=out,
+        )
+
+
+def _print_amount_mismatches(duplicates: Sequence[DuplicateResult], out: TextIO) -> None:
+    mismatches = [
+        result
+        for result in duplicates
+        if result.classification is DuplicateClassification.AMOUNT_MISMATCH
+    ]
+    if not mismatches:
+        return
+    print(file=out)
+    print(
+        "Amount mismatches (--allow-imbalance-adjustment corrects the existing split):",
+        file=out,
+    )
+    for result in mismatches:
+        old = format_currency(result.matched_splits[0].amount)
+        new = format_currency(result.incoming.amount)
+        print(f"  {result.incoming.account.full_name}  old {old} -> new {new}", file=out)
+
+
+def _print_mismapped_accounts(
+    duplicates: Sequence[DuplicateResult], out: TextIO, accounts: Mapping[str, BookAccount]
+) -> None:
+    mismapped = [
+        result
+        for result in duplicates
+        if result.classification is DuplicateClassification.NEW
+        and result.reason == CROSS_ACCOUNT_BANK_ID_REASON
+    ]
+    if not mismapped:
+        return
+    print(file=out)
+    print("Probable account mis-mappings (bank id matches a split elsewhere):", file=out)
+    for result in mismapped:
+        row = result.incoming
+        other = accounts.get(result.matched_splits[0].account_guid)
+        other_name = other.full_name if other is not None else NOT_AVAILABLE
+        print(
+            f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
+            f"{row.narrative}  mapped to {row.account.full_name}, "
+            f"bank id also on a split in {other_name}",
+            file=out,
+        )
+
+
 def print_duplicate_preview(
     duplicates: Sequence[DuplicateResult],
     out: TextIO,
@@ -646,60 +717,10 @@ def print_duplicate_preview(
     privacy-sensitive, only its online_id and number are.
     """
     print(file=out)
-    counts = Counter(result.classification for result in duplicates)
-    for classification in DuplicateClassification:
-        print(f"{classification.value}: {counts.get(classification, 0)}", file=out)
-    possible = [
-        result
-        for result in duplicates
-        if result.classification is DuplicateClassification.POSSIBLE_DUPLICATE
-    ]
-    if possible:
-        print(file=out)
-        print("Possible duplicates (accept with --accept-possible-duplicate FILE:LINE):", file=out)
-        for result in possible:
-            row = result.incoming
-            matched = result.matched_splits[0] if result.matched_splits else None
-            online_id = _mask_tail(matched.online_id if matched else None)
-            print(
-                f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
-                f"{format(row.amount, 'f')}  {row.narrative}  online_id {online_id}",
-                file=out,
-            )
-    mismatches = [
-        result
-        for result in duplicates
-        if result.classification is DuplicateClassification.AMOUNT_MISMATCH
-    ]
-    if mismatches:
-        print(file=out)
-        print(
-            "Amount mismatches (--allow-imbalance-adjustment corrects the existing split):",
-            file=out,
-        )
-        for result in mismatches:
-            old = format_currency(result.matched_splits[0].amount)
-            new = format_currency(result.incoming.amount)
-            print(f"  {result.incoming.account.full_name}  old {old} -> new {new}", file=out)
-    mismapped = [
-        result
-        for result in duplicates
-        if result.classification is DuplicateClassification.NEW
-        and result.reason == CROSS_ACCOUNT_BANK_ID_REASON
-    ]
-    if mismapped:
-        print(file=out)
-        print("Probable account mis-mappings (bank id matches a split elsewhere):", file=out)
-        for result in mismapped:
-            row = result.incoming
-            other = accounts.get(result.matched_splits[0].account_guid)
-            other_name = other.full_name if other is not None else NOT_AVAILABLE
-            print(
-                f"  {row.source_file}:{row.source_line}  {row.date.isoformat()}  "
-                f"{row.narrative}  mapped to {row.account.full_name}, "
-                f"bank id also on a split in {other_name}",
-                file=out,
-            )
+    _print_classification_counts(duplicates, out)
+    _print_possible_duplicates(duplicates, out)
+    _print_amount_mismatches(duplicates, out)
+    _print_mismapped_accounts(duplicates, out, accounts)
 
 
 def print_transfer_preview(result: TransferPairingResult, out: TextIO) -> None:
