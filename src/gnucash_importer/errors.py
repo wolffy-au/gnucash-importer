@@ -65,5 +65,9 @@ class FormatsFileError(DataError):
     """The formats file cannot be used; nothing else is read (FR-022)."""
 
 
+class RulesFileError(DataError):
+    """The rules file fails to parse, or a rule names a missing/placeholder account (FR-015)."""
+
+
 class BookError(DataError):
     """The GnuCash book cannot be read."""

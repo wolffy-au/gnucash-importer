@@ -11,7 +11,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO
 
-from gnucash_importer.book import load_book_accounts, load_existing_transactions
+from gnucash_importer.book import BookAccounts, load_book_accounts, load_existing_transactions
 from gnucash_importer.duplicate import CROSS_ACCOUNT_BANK_ID_REASON, detect_duplicates
 from gnucash_importer.errors import (
     EXIT_OK,
@@ -30,6 +30,7 @@ from gnucash_importer.mapping import (
 )
 from gnucash_importer.models import (
     BookAccount,
+    CategorisationOutcome,
     DuplicateClassification,
     DuplicateResult,
     ExistingSplit,
@@ -37,6 +38,8 @@ from gnucash_importer.models import (
     ImportedTransaction,
     ReconciliationResult,
     ReconciliationStatus,
+    TransferPair,
+    TransferPairingResult,
 )
 from gnucash_importer.parsers.csv_export import ExportRow, read_export, read_header
 from gnucash_importer.parsers.formats import ExportFormat, FormatRegistry
@@ -45,7 +48,9 @@ from gnucash_importer.reconcile import (
     reconciled_balance,
     tool_imported_matches,
 )
+from gnucash_importer.rules import RuleSet, RulesFile, validate_rules
 from gnucash_importer.summary import AccountSummary, RunResult, account_label, summarise
+from gnucash_importer.transfer import find_transfer_pairs
 
 log = logging.getLogger(__name__)
 
@@ -108,6 +113,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--allow-imbalance-adjustment",
         action="store_true",
         help="correct every identified amount-mismatch split instead of blocking --apply",
+    )
+    import_command.add_argument(
+        "--rules", type=Path, help="categorisation rules file (TOML); default: none configured"
     )
     reconcile = commands.add_parser(
         "reconcile",
@@ -175,6 +183,14 @@ def _run_import(
         existing = load_existing_transactions(args.book)
         duplicates = detect_duplicates(result.records, existing)
         accepted = _accepted_duplicate_targets(args.accept_possible_duplicate, duplicates)
+        accounts = load_book_accounts(args.book)
+        new_rows = tuple(
+            r.incoming for r in duplicates if r.classification is DuplicateClassification.NEW
+        )
+        pairing_result = find_transfer_pairs(new_rows)
+        unpaired_rows = _unpaired_rows(new_rows, pairing_result)
+        rule_set = _load_rule_set(args.rules, accounts)
+        outcomes = _categorise(unpaired_rows, rule_set, accounts)
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
     to_write = _rows_to_write(duplicates, accepted)
@@ -185,8 +201,9 @@ def _run_import(
     reconciliation_rows = to_write + _correction_deltas(corrections, existing, result.summaries)
     reconciliations = _reconcile_all(result.summaries, existing, reconciliation_rows)
     print_result(result, len(args.exports), sys.stdout)
-    accounts = load_book_accounts(args.book)
     print_duplicate_preview(duplicates, sys.stdout, accounts.by_guid)
+    print_transfer_preview(pairing_result, sys.stdout)
+    print_categorisation_preview(outcomes, sys.stdout)
     print_reconciliation_preview(reconciliations, sys.stdout)
     if _blocking_mismatch(reconciliations):
         print(
@@ -197,9 +214,6 @@ def _run_import(
         return EXIT_RECONCILIATION
     if not args.apply:
         return EXIT_OK
-    new_rows = tuple(
-        r.incoming for r in duplicates if r.classification is DuplicateClassification.NEW
-    )
     accepted_rows = tuple(
         r.incoming
         for r in duplicates
@@ -207,7 +221,12 @@ def _run_import(
     )
     try:
         batch = apply_batch(
-            args.book, tuple(args.exports), new_rows, accepted_rows, corrections=corrections
+            args.book,
+            tuple(args.exports),
+            accepted_possible_duplicates=accepted_rows,
+            corrections=corrections,
+            transfer_pairs=pairing_result.pairs,
+            categorisations=outcomes,
         )
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
@@ -222,9 +241,51 @@ def _run_import(
             file=sys.stderr,
         )
         return EXIT_RECONCILIATION
-    print(f"Wrote {len(batch.transactions)} transaction(s); backup at {batch.backup_path}")
+    total_written = len(batch.transactions) + len(batch.transfer_pairs) + len(batch.categorisations)
+    print(f"Wrote {total_written} transaction(s); backup at {batch.backup_path}")
     _print_corrections(batch.corrections, sys.stdout)
     return EXIT_OK
+
+
+def _unpaired_rows(
+    new_rows: Sequence[ImportedTransaction], pairing: TransferPairingResult
+) -> tuple[ImportedTransaction, ...]:
+    """Every NEW row not claimed by an unambiguous pair (still includes ambiguous ones)."""
+    paired = {row for pair in pairing.pairs for row in (pair.row_a, pair.row_b)}
+    return tuple(row for row in new_rows if row not in paired)
+
+
+def _load_rule_set(path: Path | None, accounts: BookAccounts) -> RuleSet | None:
+    """Load and validate the rules file at `path`, or None when no `--rules` was given."""
+    if path is None:
+        return None
+    _check_paths([("rules file", path)])
+    rules_file = RulesFile.load(path)
+    return RuleSet(validate_rules(rules_file.raw_rules, accounts))
+
+
+def _categorise(
+    rows: Sequence[ImportedTransaction], rule_set: RuleSet | None, accounts: BookAccounts
+) -> tuple[CategorisationOutcome, ...]:
+    """Match every row against `rule_set`, or route straight to Imbalance (FR-010..FR-012)."""
+    if not rows:
+        return ()
+    imbalance_guid = _find_imbalance_account_guid(accounts)
+    outcomes = []
+    for row in rows:
+        matched = rule_set.match(row.narrative) if rule_set is not None else None
+        target_guid = matched.target_account.guid if matched is not None else imbalance_guid
+        outcomes.append(
+            CategorisationOutcome(row=row, matched_rule=matched, target_account_guid=target_guid)
+        )
+    return tuple(outcomes)
+
+
+def _find_imbalance_account_guid(accounts: BookAccounts) -> str:
+    for account in accounts.by_guid.values():
+        if account.full_name.startswith("Imbalance"):
+            return account.guid
+    raise UsageError("no GnuCash Imbalance account found; create an Imbalance account first")
 
 
 def _correction_deltas(
@@ -641,6 +702,68 @@ def print_duplicate_preview(
                 f"bank id also on a split in {other_name}",
                 file=out,
             )
+
+
+def print_transfer_preview(result: TransferPairingResult, out: TextIO) -> None:
+    """Print every unambiguous pair and every ambiguous candidate (FR-006).
+
+    Every row here carries only its masked `last4` and full account name, never a raw
+    account number or `online_id` (contracts/cli.md, FR-017): nothing further needs masking.
+    """
+    if not result.pairs and not result.ambiguous:
+        return
+    print(file=out)
+    if result.pairs:
+        print("Transfer pairs:", file=out)
+        for pair in result.pairs:
+            print(f"  {_transfer_pair_line(pair)}", file=out)
+    if result.ambiguous:
+        print("Ambiguous transfer candidates:", file=out)
+        for row in result.ambiguous:
+            print(f"  {_transfer_candidate_line(row)}", file=out)
+
+
+def _transfer_pair_line(pair: TransferPair) -> str:
+    a, b = pair.row_a, pair.row_b
+    amount = format_currency(abs(a.amount))
+    return (
+        f"{a.account.full_name} {a.date.isoformat()} <-> "
+        f"{b.account.full_name} {b.date.isoformat()}  {amount}"
+    )
+
+
+def _transfer_candidate_line(row: ImportedTransaction) -> str:
+    amount = format_currency(abs(row.amount))
+    return (
+        f"{row.source_file}:{row.source_line}  {row.account.full_name}  "
+        f"{row.date.isoformat()}  {amount}"
+    )
+
+
+def print_categorisation_preview(outcomes: Sequence[CategorisationOutcome], out: TextIO) -> None:
+    """Name every rule match, then report the uncategorised count (FR-013, FR-014).
+
+    Rule patterns and target account names are shown in full: the user's own configuration,
+    not bank data (contracts/cli.md, FR-017).
+    """
+    if not outcomes:
+        return
+    print(file=out)
+    matched = [outcome for outcome in outcomes if outcome.matched_rule is not None]
+    if matched:
+        print("Rule matches:", file=out)
+        for outcome in matched:
+            rule = outcome.matched_rule
+            if rule is None:  # pragma: no cover - matched is already filtered to non-None
+                continue
+            print(
+                f"  {outcome.row.source_file}:{outcome.row.source_line}  "
+                f'{outcome.row.narrative}  matched "{rule.pattern}" -> '
+                f"{rule.target_account.full_name}",
+                file=out,
+            )
+    uncategorised = sum(1 for outcome in outcomes if outcome.matched_rule is None)
+    print(f"Uncategorised (no rule, no transfer pair): {uncategorised}", file=out)
 
 
 def _rows_to_write(

@@ -29,10 +29,12 @@ from gnucash_importer.import_write import (
 )
 from gnucash_importer.models import (
     BookAccount,
+    CategorisationOutcome,
     DuplicateClassification,
     DuplicateResult,
     ExistingSplit,
     ImportedTransaction,
+    TransferPair,
 )
 
 EVERYDAY = BookAccount(
@@ -40,6 +42,14 @@ EVERYDAY = BookAccount(
     full_name="Assets:Bank:Everyday",
     account_type="BANK",
     code="000-111 222333",
+    placeholder=False,
+)
+
+BILLS = BookAccount(
+    guid=pb.BILLS_GUID,
+    full_name="Assets:Bank:Bills",
+    account_type="BANK",
+    code="444555",
     placeholder=False,
 )
 
@@ -591,3 +601,133 @@ def test_correct_amount_mismatches_raises_when_the_matched_split_is_not_found(
         correct_amount_mismatches(path, (result,))
 
     assert path.read_bytes() == before, "a failed correction must leave the book untouched"
+
+
+def _transfer_rows(source_file: Path) -> tuple[ImportedTransaction, ImportedTransaction]:
+    row_a = ImportedTransaction(
+        account=EVERYDAY,
+        last4="2333",
+        date=datetime.date(2026, 11, 16),
+        amount=Decimal("-50.00"),
+        narrative="Transfer to Bills",
+        bank_category=None,
+        bank_id="BANKID-XFER-A",
+        balance_after=None,
+        format_name="test",
+        source_file=source_file,
+        source_line=3,
+    )
+    row_b = ImportedTransaction(
+        account=BILLS,
+        last4="4555",
+        date=datetime.date(2026, 11, 16),
+        amount=Decimal("50.00"),
+        narrative="Transfer to Bills",
+        bank_category=None,
+        bank_id="BANKID-XFER-B",
+        balance_after=None,
+        format_name="test",
+        source_file=source_file,
+        source_line=4,
+    )
+    return row_a, row_b
+
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["plain", "gzip"])
+def test_transfer_pair_writes_one_transaction_with_two_real_splits(
+    tmp_path: Path, compressed: bool
+) -> None:
+    """T008/T009: a TransferPair writes ONE transaction with a real split in each account.
+
+    No Imbalance split at all (research.md D-005); each split carries its own row's
+    online_id slot when that row has a bank_id. Every other byte of the book (plain and
+    gzip) is unchanged.
+    """
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=compressed)
+    before_text = _read_text(path)
+    row_a, row_b = _transfer_rows(tmp_path / "export.csv")
+    pair = TransferPair(row_a=row_a, row_b=row_b)
+
+    apply_import(path, transfer_pairs=(pair,))
+
+    after_text = _read_text(path)
+    search_from = 0
+    while True:
+        start = after_text.index('<gnc:transaction version="2.0.0">', search_from)
+        end = after_text.index("</gnc:transaction>\n", start) + len("</gnc:transaction>\n")
+        if "Transfer to Bills" in after_text[start:end]:
+            break
+        search_from = end
+    new_transaction_xml = after_text[start:end]
+    stripped = after_text[:start] + after_text[end:]
+    stripped = stripped.replace(
+        '<gnc:count-data cd:type="transaction">2</gnc:count-data>',
+        '<gnc:count-data cd:type="transaction">1</gnc:count-data>',
+    )
+    assert stripped == before_text
+
+    assert new_transaction_xml.count("<trn:split>") == 2
+    assert pb.IMBALANCE_GUID not in new_transaction_xml
+
+    transactions = load_existing_transactions(path)
+    new_transaction = next(t for t in transactions if t.description == "Transfer to Bills")
+    assert len(new_transaction.splits) == 2
+    split_a = next(split for split in new_transaction.splits if split.account_guid == EVERYDAY.guid)
+    split_b = next(split for split in new_transaction.splits if split.account_guid == BILLS.guid)
+    assert split_a.amount == Decimal("-50.00")
+    assert split_a.online_id == "BANKID-XFER-A"
+    assert split_b.amount == Decimal("50.00")
+    assert split_b.online_id == "BANKID-XFER-B"
+
+
+@pytest.mark.parametrize("compressed", [False, True], ids=["plain", "gzip"])
+def test_categorisation_outcome_routes_second_split_to_target_account(
+    tmp_path: Path, compressed: bool
+) -> None:
+    """T030: a CategorisationOutcome's second split posts to target_account_guid, not Imbalance.
+
+    Proves the widened `_transaction_xml` is not hard-coded to the Imbalance account: a
+    rule-routed row's counter split lands on the given account (here Bills). Every other
+    byte of the book (plain and gzip) is unchanged.
+    """
+    path = pb.write_book(tmp_path / "book.gnucash", gzip=compressed)
+    before_text = _read_text(path)
+    row = _custom_row(
+        EVERYDAY,
+        source_file=tmp_path / "export.csv",
+        bank_id="BANKID-RULE",
+        narrative="Routed by rule",
+        day=17,
+    )
+    outcome = CategorisationOutcome(row=row, matched_rule=None, target_account_guid=pb.BILLS_GUID)
+
+    apply_import(path, categorisations=(outcome,))
+
+    after_text = _read_text(path)
+    search_from = 0
+    while True:
+        start = after_text.index('<gnc:transaction version="2.0.0">', search_from)
+        end = after_text.index("</gnc:transaction>\n", start) + len("</gnc:transaction>\n")
+        if "Routed by rule" in after_text[start:end]:
+            break
+        search_from = end
+    stripped = after_text[:start] + after_text[end:]
+    stripped = stripped.replace(
+        '<gnc:count-data cd:type="transaction">2</gnc:count-data>',
+        '<gnc:count-data cd:type="transaction">1</gnc:count-data>',
+    )
+    assert stripped == before_text
+
+    transactions = load_existing_transactions(path)
+    new_transaction = next(t for t in transactions if t.description == "Routed by rule")
+    assert len(new_transaction.splits) == 2
+    everyday_split = next(
+        split for split in new_transaction.splits if split.account_guid == EVERYDAY.guid
+    )
+    bills_split = next(
+        split for split in new_transaction.splits if split.account_guid == BILLS.guid
+    )
+    assert everyday_split.amount == Decimal("-12.34")
+    assert everyday_split.online_id == "BANKID-RULE"
+    assert bills_split.amount == Decimal("12.34")
+    assert not any(split.account_guid == pb.IMBALANCE_GUID for split in new_transaction.splits)
