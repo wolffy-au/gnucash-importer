@@ -97,12 +97,13 @@ visible.
 ## Decision: account-level `online_id` as a mapping source (issue #7)
 
 **Decision**: Read `BookAccount.online_id` (the account's own `online_id` slot — same key as the
-split-level slot, `book.py::_ONLINE_ID_KEY`) for read-only visibility and for the cross-account
-mis-mapping check below, but do not add it to `mapping.resolve_account` as a third way to match
-an export row's account value. A bank_id that matches a split's `online_id` in an account other
-than the one the row was mapped to is reported (`DuplicateClassification.NEW` with
-`duplicate.CROSS_ACCOUNT_BANK_ID_REASON`), not auto-corrected: the import still runs, the mapping
-decision stays with the user.
+split-level slot, `book.py::_ONLINE_ID_KEY`) for read-only visibility, but do not add it to
+`mapping.resolve_account` as a third way to match an export row's account value, and do not use
+it for the cross-account mis-mapping check below either — that check compares `row.bank_id`
+against `ExistingSplit.online_id` (the pre-existing split-level field), never the account-level
+one. A bank_id that matches a split's `online_id` in an account other than the one the row was
+mapped to is reported (`DuplicateClassification.NEW` with `duplicate.CROSS_ACCOUNT_BANK_ID_REASON`),
+not auto-corrected: the import still runs, the mapping decision stays with the user.
 
 **Rationale**: GnuCash's own importers build an account's `online_id` differently per import
 method, confirmed from the GnuCash OFX/AqBanking source and mailing-list threads (2026-12-20):

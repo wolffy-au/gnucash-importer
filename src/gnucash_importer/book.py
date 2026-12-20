@@ -196,7 +196,7 @@ def _parse_split(element: Element) -> ExistingSplit | None:
 def _split_online_id(element: Element) -> str | None:
     for slot in element.findall("split:slots/slot", _NAMESPACES):
         key = slot.findtext("slot:key", default="", namespaces=_NAMESPACES).strip()
-        if key == "online_id":
+        if key == _ONLINE_ID_KEY:
             value = slot.findtext("slot:value", default="", namespaces=_NAMESPACES).strip()
             return value or None
     return None
