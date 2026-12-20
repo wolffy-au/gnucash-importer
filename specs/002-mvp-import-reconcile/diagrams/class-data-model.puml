@@ -48,6 +48,16 @@ class DuplicateResult {
   reason : str
 }
 
+note right of DuplicateResult
+  matched_splits is also set, with
+  classification still NEW, when
+  incoming.bank_id matches a split's
+  online_id in a different account
+  than incoming.account (issue #7):
+  a probable mis-mapping, reported
+  but never auto-corrected.
+end note
+
 class ReconciliationResult {
   account : str
   opening_book : Decimal
