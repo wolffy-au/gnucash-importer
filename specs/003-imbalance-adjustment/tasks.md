@@ -123,7 +123,7 @@ its own output alone, without opening GnuCash.
 
 - [X] T021 [P] Document `--allow-imbalance-adjustment` in the `import` command section of
   `README.md`, matching the existing `--accept-possible-duplicate` documentation style
-- [ ] T022 Run `specs/003-imbalance-adjustment/quickstart.md` end to end against a scratch
+- [X] T022 Run `specs/003-imbalance-adjustment/quickstart.md` end to end against a scratch
   book and confirm every expected output line
 
 ## Dependencies & Execution Order
