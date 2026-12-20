@@ -97,21 +97,21 @@ account and old/new amounts, without needing to open the book.
 
 ### Tests for User Story 2
 
-- [ ] T016 [P] [US2] Test the dry-run preview lists each `AMOUNT_MISMATCH` candidate's
+- [X] T016 [P] [US2] Test the dry-run preview lists each `AMOUNT_MISMATCH` candidate's
   account, old amount and new amount (FR-009) in `tests/test_cli.py`
-- [ ] T017 [P] [US2] Test a successful adjusted apply's final output names every corrected
+- [X] T017 [P] [US2] Test a successful adjusted apply's final output names every corrected
   account, old amount and new amount alongside the existing "Wrote N transaction(s)" count
   (FR-010) in `tests/test_cli.py`
-- [ ] T018 [P] [US2] Test account numbers and `online_id` values stay masked to their last 4
+- [X] T018 [P] [US2] Test account numbers and `online_id` values stay masked to their last 4
   characters in the new `AMOUNT_MISMATCH` preview and summary lines, consistent with existing
   output (Constitution V) in `tests/test_cli.py`
 
 ### Implementation for User Story 2
 
-- [ ] T019 [US2] Add the `AMOUNT_MISMATCH` section to `print_duplicate_preview`, naming each
+- [X] T019 [US2] Add the `AMOUNT_MISMATCH` section to `print_duplicate_preview`, naming each
   candidate's account, old amount and new amount (FR-009) in `src/gnucash_importer/cli.py` —
   depends on T006
-- [ ] T020 [US2] Add the corrected-account lines (old and new amount, derived from
+- [X] T020 [US2] Add the corrected-account lines (old and new amount, derived from
   `ImportBatch.corrections`) to the post-apply success output, alongside the existing "Wrote N
   transaction(s)" line (`data-model.md` `ImportBatch.corrections`; FR-010) in
   `src/gnucash_importer/cli.py` — depends on T014
@@ -121,7 +121,7 @@ its own output alone, without opening GnuCash.
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T021 [P] Document `--allow-imbalance-adjustment` in the `import` command section of
+- [X] T021 [P] Document `--allow-imbalance-adjustment` in the `import` command section of
   `README.md`, matching the existing `--accept-possible-duplicate` documentation style
 - [ ] T022 Run `specs/003-imbalance-adjustment/quickstart.md` end to end against a scratch
   book and confirm every expected output line

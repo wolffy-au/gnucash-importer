@@ -90,7 +90,8 @@ the [formats file contract](specs/001-bank-csv-parser/contracts/formats-file.md)
 ```sh
 gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
     [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
-    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...]
+    [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...] \
+    [--allow-imbalance-adjustment]
 ```
 
 `import` takes the same export, format and account options as `read`, then checks each row
@@ -112,9 +113,21 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   modified. A reconciliation mismatch the import would introduce blocks `--apply`; a mismatch
   that already existed in the book does not. A GnuCash lock blocks apply with no change to the
   book.
+- `--allow-imbalance-adjustment` corrects an identified wrong-amount entry instead of
+  blocking `--apply`: when an incoming row matches an existing, `online_id`-free split's
+  date and description but not its amount, the matched split's amount is rewritten to the
+  incoming row's amount and one new, review-flagged split is added to the same transaction
+  in Imbalance, e.g. `Import adjustment - needs review: corrected from 100.00 to 99.50`. The
+  incoming row is never written as its own separate transaction once it has corrected an
+  existing one. Without the flag, such a row is reported but not written, and a resulting
+  reconciliation mismatch still blocks `--apply` exactly as today. With no
+  `AMOUNT_MISMATCH` candidates, the flag has no effect. Every candidate is named with its
+  account, old and new amount, both in the dry-run preview and in the success line of an
+  apply that corrected one or more splits.
 - Account numbers and `online_id` values are only ever shown by their last 4 digits.
 
-Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md).
+Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md)
+and its [opt-in split correction extension](specs/003-imbalance-adjustment/contracts/cli.md).
 
 ### Exit codes
 
