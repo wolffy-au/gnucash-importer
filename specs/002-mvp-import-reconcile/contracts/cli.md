@@ -29,6 +29,9 @@ gnucash-importer import EXPORT [EXPORT ...]
   possible duplicates from the same run are accepted.
 - An accepted `SOURCE_FILE:LINE` that does not match a possible duplicate from this run is a
   usage error (exit `2`).
+- A row whose bank id matches an `online_id` on a split in a different account than it was
+  mapped to is printed under "Probable account mis-mappings" (issue #7); it still imports as
+  `NEW`, this is a warning to review the account mapping, not a block.
 - A mismatch blocks `--apply` with a non-zero reconciliation exit code.
 - GnuCash lock presence blocks apply with no book modification.
 - A format without balance data reports reconciliation unavailable.

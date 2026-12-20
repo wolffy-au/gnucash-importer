@@ -47,6 +47,7 @@ Read-only snapshot of one GnuCash account (from `book.py`).
 | `account_type` | `str` | GnuCash type (`BANK`, `CREDIT`, …) |
 | `code` | `str \| None` | As stored, separators included |
 | `placeholder` | `bool` | |
+| `online_id` | `str \| None` | The account's own `online_id` slot (issue #7); never shown or logged beyond its last 4 characters, same as an account number |
 
 ## BookAccounts (`book.py`)
 
