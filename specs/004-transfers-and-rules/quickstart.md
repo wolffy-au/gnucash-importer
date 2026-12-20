@@ -44,12 +44,16 @@ in each real account.
 
 ## Scenario 2: an ambiguous candidate is reported, not guessed
 
-Add a third row to `transfer.csv` with the same amount and an equally valid date, so account A
-has two rows that could pair with account B's one row:
+Add a third row with the same amount and an equally valid date, so account A has two rows
+that could pair with account B's one row. This format lists each account's rows newest-first,
+so rewrite the whole file with the new row ahead of the existing `Everyday` row:
 
 ```sh
-cat >> /tmp/gnucash-importer-quickstart-004/transfer.csv <<'EOF'
+cat > /tmp/gnucash-importer-quickstart-004/transfer.csv <<'EOF'
+Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial
 000111222333,12/11/2026,Transfer to Bills again,50.00,,900.00,,
+000111222333,10/11/2026,Transfer to Bills,50.00,,950.00,,
+000333444555,11/11/2026,Transfer from Everyday,,50.00,550.00,,
 EOF
 
 poetry run gnucash-importer import /tmp/gnucash-importer-quickstart-004/transfer.csv \

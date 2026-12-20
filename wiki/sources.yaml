@@ -59,6 +59,19 @@ topics:
       - path: specs/002-mvp-import-reconcile/checklists/requirements.md
       - path: specs/002-mvp-import-reconcile/contracts/cli.md
 
+  - name: feature-transfers-and-rules
+    title: "Feature: Transfer Pairing & Categorisation Rules (004)"
+    description: Spec, plan, data model, and tasks for pairing transfers between own accounts and routing rows with explicit rules.
+    sources:
+      - path: specs/004-transfers-and-rules/spec.md
+      - path: specs/004-transfers-and-rules/plan.md
+      - path: specs/004-transfers-and-rules/data-model.md
+      - path: specs/004-transfers-and-rules/research.md
+      - path: specs/004-transfers-and-rules/quickstart.md
+      - path: specs/004-transfers-and-rules/tasks.md
+      - path: specs/004-transfers-and-rules/checklists/requirements.md
+      - path: specs/004-transfers-and-rules/contracts/cli.md
+
   - name: agents-and-skills
     title: Agents & Skills Catalog
     description: What the tracked Claude Code agents and skills do and when they're dormant.
