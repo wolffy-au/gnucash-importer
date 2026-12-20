@@ -110,6 +110,39 @@ class ReconciliationResult:
 
 
 @dataclass(frozen=True, slots=True)
+class CategoryRule:
+    """One rule from the rules file, resolved against the book (research.md D-003)."""
+
+    pattern: str  # case-insensitive substring to match against a row's narrative (D-004)
+    target_account: BookAccount
+
+
+@dataclass(frozen=True, slots=True)
+class CategorisationOutcome:
+    """What happened when the rules file was applied to one row not claimed by a transfer."""
+
+    row: ImportedTransaction
+    matched_rule: CategoryRule | None  # None means no rule matched (FR-012)
+    target_account_guid: str  # the rule's account guid, or the book's Imbalance guid
+
+
+@dataclass(frozen=True, slots=True)
+class TransferPair:
+    """Two rows recognised as the two legs of one transfer (FR-001, FR-002)."""
+
+    row_a: ImportedTransaction
+    row_b: ImportedTransaction  # opposite sign, equal magnitude, different account, within 3 days
+
+
+@dataclass(frozen=True, slots=True)
+class TransferPairingResult:
+    """The outcome of running transfer.find_transfer_pairs() over one run's NEW rows."""
+
+    pairs: tuple[TransferPair, ...] = ()
+    ambiguous: tuple[ImportedTransaction, ...] = ()  # >1 equally valid candidate (FR-003)
+
+
+@dataclass(frozen=True, slots=True)
 class ImportBatch:
     """The source and target set of one import attempt."""
 
@@ -118,6 +151,8 @@ class ImportBatch:
     accepted_possible_duplicates: tuple[ImportedTransaction, ...] = ()
     transactions: tuple[ImportedTransaction, ...] = ()  # rows actually written, in write order
     corrections: tuple[DuplicateResult, ...] = ()  # AMOUNT_MISMATCH results resolved this run
+    transfer_pairs: tuple[TransferPair, ...] = ()  # pairs written this run
+    categorisations: tuple[CategorisationOutcome, ...] = ()  # every non-paired row's outcome
     backup_path: Path | None = None  # the original book's backup; None when nothing was written
 
 

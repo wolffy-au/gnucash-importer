@@ -1316,3 +1316,343 @@ def test_existing_transaction_book_error_is_reported_as_data_error(
     err = capsys.readouterr().err
     assert "malformed existing transaction" in err
     assert "1 problem" in err
+
+
+# --- 004: transfer pairing and categorisation rules ---------------------------------------
+
+_TRANSFER_PAIR_HEADER = (
+    "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+)
+
+
+def test_import_preview_lists_an_unambiguous_transfer_pair(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "transfer-pair.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,Transfer to Bills,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer from Everyday,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "Transfer pairs:" in out
+    assert "  Assets:Bank:Everyday 2026-11-10 <-> Assets:Bank:Bills 2026-11-11  50.00" in out
+    assert "Ambiguous transfer candidates:" not in out
+
+
+def test_import_preview_lists_ambiguous_transfer_candidates(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "transfer-ambiguous.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,Transfer to Bills again,50.00,,0.00,,\n"
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,Transfer to Bills,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer from Everyday,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "Ambiguous transfer candidates:" in out
+    assert "Transfer pairs:" not in out
+    assert f"{export}:2" in out
+    assert f"{export}:3" in out
+    assert f"{export}:4" in out
+
+
+def test_transfer_preview_never_prints_a_raw_account_number(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "transfer-ambiguous.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,Transfer to Bills again,50.00,,0.00,,\n"
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,Transfer to Bills,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer from Everyday,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert pb.EVERYDAY_NUMBER not in out
+    assert pb.BILLS_NUMBER not in out
+
+
+def test_import_apply_writes_exactly_one_transaction_for_a_pair_and_excludes_duplicates(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A pair's two legs are written as one transaction with a real split in each account
+
+    (never through Imbalance), and a row the existing online_id-free duplicate matching
+    already classifies DUPLICATE (an exact repeat of the book's own "Opening balance" split)
+    is never offered to pairing in the first place."""
+    export = tmp_path / "transfer-apply.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,Transfer to Bills,50.00,,50.00,,\n"
+        + f"{pb.EVERYDAY_NUMBER},01/11/2026,Opening balance,,100.00,100.00,,\n"
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer from Everyday,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    before = load_existing_transactions(book_path)
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "DUPLICATE: 1" in out
+    assert "Wrote 1 transaction(s); backup at" in out
+
+    accounts = load_book_accounts(book_path).by_guid.values()
+    everyday = next(a for a in accounts if a.full_name == "Assets:Bank:Everyday")
+    bills = next(a for a in accounts if a.full_name == "Assets:Bank:Bills")
+    after = load_existing_transactions(book_path)
+    assert len(after) == len(before) + 1
+    (pair_txn,) = [t for t in after if t.description == "Transfer to Bills"]
+    guids = {split.account_guid for split in pair_txn.splits}
+    assert guids == {everyday.guid, bills.guid}
+    assert pb.IMBALANCE_GUID not in guids
+
+
+def test_import_rerun_classifies_a_written_pairs_rows_as_duplicate(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #17: a transfer pair written in one run is never re-entered as "already in book"
+
+    the second time the same export is imported; the existing online_id-free duplicate
+    matching in duplicate.py classifies both legs DUPLICATE, and nothing further is written."""
+    export = tmp_path / "transfer-rerun.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,Transfer,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    capsys.readouterr()
+    after_first = load_existing_transactions(book_path)
+
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "DUPLICATE: 2" in out
+    assert "Transfer pairs:" not in out
+    assert "Wrote 0 transaction(s)" in out
+
+    after_second = load_existing_transactions(book_path)
+    assert len(after_second) == len(after_first)
+
+
+def test_import_pairs_legs_arriving_in_two_different_files_in_one_run(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    file1 = tmp_path / "transfer-leg-everyday.csv"
+    file1.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,Transfer to Bills,50.00,,50.00,,\n",
+        encoding="utf-8",
+    )
+    file2 = tmp_path / "transfer-leg-bills.csv"
+    file2.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer from Everyday,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(file1), str(file2), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "Transfer pairs:" in out
+    assert "Wrote 1 transaction(s); backup at" in out
+
+
+def test_import_preview_reports_uncategorised_count_without_rules(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "unpaired.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER + f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path)])
+    out = capsys.readouterr().out
+    assert "Uncategorised (no rule, no transfer pair): 1" in out
+    assert "Rule matches:" not in out
+
+
+def test_import_apply_without_rules_routes_an_unpaired_row_to_imbalance(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "apply-unpaired.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER + f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 0
+    out = capsys.readouterr().out
+    assert "Uncategorised (no rule, no transfer pair): 1" in out
+    assert "Wrote 1 transaction(s); backup at" in out
+    payment = next(t for t in load_existing_transactions(book_path) if t.description == "Payment")
+    assert any(split.account_guid == pb.IMBALANCE_GUID for split in payment.splits)
+
+
+def test_import_rules_path_that_does_not_exist_is_a_usage_error(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "apply-clean.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER + f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+    missing = tmp_path / "nope.toml"
+    assert main(["import", str(export), "--book", str(book_path), "--rules", str(missing)]) == 2
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert f"cannot open rules file {missing}" in err
+
+
+def test_import_rules_file_malformed_toml_exits_3_and_writes_nothing(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "grocery.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,GREENFIELD GROCER 0441,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules-bad.toml"
+    rules.write_text("not valid toml [[[", encoding="utf-8")
+    before = book_path.read_bytes()
+    assert (
+        main(["import", str(export), "--book", str(book_path), "--apply", "--rules", str(rules)])
+        == 3
+    )
+    assert book_path.read_bytes() == before
+
+
+def test_import_rules_file_with_one_bad_account_blocks_even_though_another_rule_would_match(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "grocery.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,GREENFIELD GROCER 0441,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules-mixed.toml"
+    rules.write_text(
+        '[[rule]]\npattern = "GREENFIELD GROCER"\naccount = "Assets:Bank:Spare"\n\n'
+        '[[rule]]\npattern = "ANYTHING"\naccount = "Expenses:Does:Not:Exist"\n',
+        encoding="utf-8",
+    )
+    before = book_path.read_bytes()
+    assert (
+        main(["import", str(export), "--book", str(book_path), "--apply", "--rules", str(rules)])
+        == 3
+    )
+    err = capsys.readouterr().err
+    assert "Expenses:Does:Not:Exist" in err
+    assert "not an account in the book" in err
+    assert book_path.read_bytes() == before
+
+
+def test_import_a_valid_rule_routes_the_matching_row_away_from_imbalance(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "grocery.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,GREENFIELD GROCER 0441,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules.toml"
+    rules.write_text(
+        '[[rule]]\npattern = "GREENFIELD GROCER"\naccount = "Assets:Bank:Spare"\n',
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path), "--rules", str(rules)])
+    out = capsys.readouterr().out
+    assert "Rule matches:" in out
+    assert 'matched "GREENFIELD GROCER" -> Assets:Bank:Spare' in out
+    assert "Uncategorised (no rule, no transfer pair): 0" in out
+
+    assert (
+        main(["import", str(export), "--book", str(book_path), "--apply", "--rules", str(rules)])
+        == 0
+    )
+    capsys.readouterr()
+    grocery_txn = next(
+        t
+        for t in load_existing_transactions(book_path)
+        if t.description == "GREENFIELD GROCER 0441"
+    )
+    assert any(split.account_guid == pb.SPARE_GUID for split in grocery_txn.splits)
+
+
+def test_import_uncategorised_count_reflects_mixed_rule_matches(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "mixed.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},13/11/2026,Unrelated Purchase,10.00,,65.50,,\n"
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,GREENFIELD GROCER 0441,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules.toml"
+    rules.write_text(
+        '[[rule]]\npattern = "GREENFIELD GROCER"\naccount = "Assets:Bank:Spare"\n',
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path), "--rules", str(rules)])
+    out = capsys.readouterr().out
+    assert "Uncategorised (no rule, no transfer pair): 1" in out
+
+
+def test_rule_match_preview_never_prints_a_raw_account_number(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "grocery.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,GREENFIELD GROCER 0441,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules.toml"
+    rules.write_text(
+        '[[rule]]\npattern = "GREENFIELD GROCER"\naccount = "Assets:Bank:Spare"\n',
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book_path), "--rules", str(rules)])
+    out = capsys.readouterr().out
+    assert pb.EVERYDAY_NUMBER not in out
+
+
+def test_transfer_pairing_wins_over_a_matching_rule(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A row that is both an unambiguous transfer-pair candidate and a rule match is paired,
+
+    never rule-routed (pairing priority, research.md D-001): the pair is written through its
+    two real-account splits, never through the rule's target account."""
+    export = tmp_path / "transfer-vs-rule.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},10/11/2026,TRANSFER SPECIAL,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},11/11/2026,Transfer from Everyday,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules.toml"
+    rules.write_text(
+        '[[rule]]\npattern = "TRANSFER SPECIAL"\naccount = "Assets:Bank:Spare"\n',
+        encoding="utf-8",
+    )
+    assert (
+        main(["import", str(export), "--book", str(book_path), "--apply", "--rules", str(rules)])
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Transfer pairs:" in out
+    assert "Rule matches:" not in out
+    assert "Wrote 1 transaction(s); backup at" in out
+
+    pair_txn = next(
+        t for t in load_existing_transactions(book_path) if t.description == "TRANSFER SPECIAL"
+    )
+    guids = {split.account_guid for split in pair_txn.splits}
+    assert pb.SPARE_GUID not in guids

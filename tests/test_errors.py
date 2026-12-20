@@ -10,6 +10,7 @@ from gnucash_importer.errors import (
     FormatsFileError,
     ImporterError,
     Problem,
+    RulesFileError,
     UsageError,
 )
 
@@ -65,7 +66,7 @@ def test_data_error_needs_at_least_one_problem() -> None:
         DataError([])
 
 
-@pytest.mark.parametrize("error_type", [FormatsFileError, BookError])
+@pytest.mark.parametrize("error_type", [FormatsFileError, BookError, RulesFileError])
 def test_formats_and_book_errors_are_data_errors(error_type: type[DataError]) -> None:
     error = error_type([Problem("bad", file=Path("x"))])
     assert isinstance(error, DataError)

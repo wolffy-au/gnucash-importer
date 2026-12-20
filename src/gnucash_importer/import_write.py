@@ -17,7 +17,13 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import iterparse
 
 from gnucash_importer.errors import UsageError
-from gnucash_importer.models import DuplicateResult, ImportBatch, ImportedTransaction
+from gnucash_importer.models import (
+    CategorisationOutcome,
+    DuplicateResult,
+    ImportBatch,
+    ImportedTransaction,
+    TransferPair,
+)
 
 GZIP_MAGIC = b"\x1f\x8b"
 DEFAULT_CURRENCY = ("CURRENCY", "AUD")
@@ -136,16 +142,7 @@ def _book_currency(xml: str) -> tuple[str, str]:
     return match.group(1), match.group(2)
 
 
-def _transaction_xml(
-    row: ImportedTransaction, imbalance_guid: str, currency: tuple[str, str]
-) -> str:
-    transaction_guid = _guid()
-    split_guid = _guid()
-    imbalance_split_guid = _guid()
-    date_text = row.date.isoformat()
-    bank_amount = _fraction(row.amount)
-    imbalance_amount = _fraction(-row.amount)
-    currency_space, currency_id = currency
+def _transfer_split_xml(split_guid: str, amount: str, row: ImportedTransaction) -> str:
     online_slot = ""
     if row.bank_id:
         online_slot = (
@@ -156,6 +153,21 @@ def _transaction_xml(
             "        </slot>\n"
             "      </split:slots>\n"
         )
+    return (
+        "    <trn:split>\n"
+        f'      <split:id type="guid">{split_guid}</split:id>\n'
+        "      <split:reconciled-state>n</split:reconciled-state>\n"
+        f"      <split:value>{amount}</split:value>\n"
+        f"      <split:quantity>{amount}</split:quantity>\n"
+        f'      <split:account type="guid">{row.account.guid}</split:account>\n'
+        f"{online_slot}"
+        "    </trn:split>\n"
+    )
+
+
+def _transaction_header_xml(date_text: str, narrative: str, currency: tuple[str, str]) -> str:
+    transaction_guid = _guid()
+    currency_space, currency_id = currency
     return (
         '<gnc:transaction version="2.0.0">\n'
         f'  <trn:id type="guid">{transaction_guid}</trn:id>\n'
@@ -169,24 +181,47 @@ def _transaction_xml(
         "  <trn:date-entered>\n"
         f"    <ts:date>{date_text} 00:00:00 +0000</ts:date>\n"
         "  </trn:date-entered>\n"
-        f"  <trn:description>{_xml_escape(row.narrative)}</trn:description>\n"
+        f"  <trn:description>{_xml_escape(narrative)}</trn:description>\n"
         "  <trn:splits>\n"
-        "    <trn:split>\n"
-        f'      <split:id type="guid">{split_guid}</split:id>\n'
-        f"      <split:reconciled-state>n</split:reconciled-state>\n"
-        f"      <split:value>{bank_amount}</split:value>\n"
-        f"      <split:quantity>{bank_amount}</split:quantity>\n"
-        f'      <split:account type="guid">{row.account.guid}</split:account>\n'
-        f"{online_slot}"
-        "    </trn:split>\n"
-        "    <trn:split>\n"
-        f'      <split:id type="guid">{imbalance_split_guid}</split:id>\n'
+    )
+
+
+def _transaction_xml(row: ImportedTransaction, counter_guid: str, currency: tuple[str, str]) -> str:
+    """One transaction with `row`'s own split and a balancing split at `counter_guid`.
+
+    `counter_guid` is Imbalance for an uncategorised row, or a rule's resolved account for
+    a rule-routed one (research.md D-005) — the split structure is otherwise identical.
+    """
+    bank_amount = _fraction(row.amount)
+    counter_amount = _fraction(-row.amount)
+    return (
+        _transaction_header_xml(row.date.isoformat(), row.narrative, currency)
+        + _transfer_split_xml(_guid(), bank_amount, row)
+        + "    <trn:split>\n"
+        f'      <split:id type="guid">{_guid()}</split:id>\n'
         "      <split:reconciled-state>n</split:reconciled-state>\n"
-        f"      <split:value>{imbalance_amount}</split:value>\n"
-        f"      <split:quantity>{imbalance_amount}</split:quantity>\n"
-        f'      <split:account type="guid">{imbalance_guid}</split:account>\n'
+        f"      <split:value>{counter_amount}</split:value>\n"
+        f"      <split:quantity>{counter_amount}</split:quantity>\n"
+        f'      <split:account type="guid">{counter_guid}</split:account>\n'
         "    </trn:split>\n"
         "  </trn:splits>\n"
+        "</gnc:transaction>\n"
+    )
+
+
+def _transfer_transaction_xml(
+    row_a: ImportedTransaction, row_b: ImportedTransaction, currency: tuple[str, str]
+) -> str:
+    """One transaction with a real-account split for each leg of a transfer pair.
+
+    No Imbalance split at all (research.md D-005); each split still carries its own row's
+    `online_id` slot when that row has a `bank_id`, unchanged from `_transaction_xml`.
+    """
+    return (
+        _transaction_header_xml(row_a.date.isoformat(), row_a.narrative, currency)
+        + _transfer_split_xml(_guid(), _fraction(row_a.amount), row_a)
+        + _transfer_split_xml(_guid(), _fraction(row_b.amount), row_b)
+        + "  </trn:splits>\n"
         "</gnc:transaction>\n"
     )
 
@@ -325,18 +360,23 @@ def correct_amount_mismatches(
 
 def apply_import(
     path: Path,
-    rows: tuple[ImportedTransaction, ...],
+    rows: tuple[ImportedTransaction, ...] = (),
     corrections: tuple[DuplicateResult, ...] = (),
+    transfer_pairs: tuple[TransferPair, ...] = (),
+    categorisations: tuple[CategorisationOutcome, ...] = (),
 ) -> tuple[Path, bytes]:
     """Back up and atomically write corrections and new transactions to one book.
 
-    Both kinds of write share one backup + atomic replace (FR-008, research.md D-003): a
-    failed run never leaves the book partially corrected.
+    `rows` always posts to Imbalance, unchanged since before this feature; `transfer_pairs`
+    writes two real-account splits each (research.md D-005); `categorisations` posts to each
+    outcome's resolved account (its rule's, or Imbalance when none matched). All kinds of
+    write share one backup + atomic replace (FR-008, research.md D-003): a failed run never
+    leaves the book partially written.
     """
     path = path.resolve()
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before --apply")
-    if not rows and not corrections:
+    if not any((rows, corrections, transfer_pairs, categorisations)):
         return path, path.read_bytes()  # NOSONAR python:S7632
     imbalance_guid = find_imbalance_guid(path)
     raw = path.read_bytes()  # NOSONAR python:S7632
@@ -344,9 +384,17 @@ def apply_import(
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
     if corrections:
         xml = _apply_corrections(xml, corrections, imbalance_guid)
-    if rows:
+    new_transaction_count = len(rows) + len(transfer_pairs) + len(categorisations)
+    if new_transaction_count:
         currency = _book_currency(xml)
         insertion = "".join(_transaction_xml(row, imbalance_guid, currency) for row in rows)
+        insertion += "".join(
+            _transfer_transaction_xml(pair.row_a, pair.row_b, currency) for pair in transfer_pairs
+        )
+        insertion += "".join(
+            _transaction_xml(outcome.row, outcome.target_account_guid, currency)
+            for outcome in categorisations
+        )
         template = xml.find("<gnc:template-transactions>")
         closing = xml.find("</gnc:book>")
         position = template if template >= 0 else closing
@@ -359,7 +407,7 @@ def apply_import(
         )
         if count is not None:
             old = int(count.group(1))
-            xml = xml[: count.start(1)] + str(old + len(rows)) + xml[count.end(1) :]
+            xml = xml[: count.start(1)] + str(old + new_transaction_count) + xml[count.end(1) :]
     data = gzip.compress(xml.encode("utf-8")) if compressed else xml.encode("utf-8")
     backup = backup_book(path)
     atomic_replace(path, data)
@@ -407,23 +455,30 @@ def mark_imported_reconciled(
 def apply_batch(
     path: Path,
     exports: tuple[Path, ...],
-    new_rows: tuple[ImportedTransaction, ...],
+    new_rows: tuple[ImportedTransaction, ...] = (),
     accepted_possible_duplicates: tuple[ImportedTransaction, ...] = (),
     corrections: tuple[DuplicateResult, ...] = (),
+    transfer_pairs: tuple[TransferPair, ...] = (),
+    categorisations: tuple[CategorisationOutcome, ...] = (),
 ) -> ImportBatch:
     """Write `new_rows`, the accepted possible duplicates and any corrections in one run.
 
-    `ImportBatch.transactions`/`.corrections` and `.backup_path` stay empty/None when there
-    was nothing to write (research.md D-003, D-005; FR-007, FR-008).
+    `transfer_pairs` and `categorisations` are this feature's own routing for `NEW` rows
+    (research.md D-001): a caller that uses them passes an empty `new_rows`, since every
+    `NEW` row is accounted for by exactly one of the three. `ImportBatch.transactions`/
+    `.corrections` and `.backup_path` stay empty/None when there was nothing to write
+    (research.md D-003, D-005; FR-007, FR-008).
     """
     rows = new_rows + accepted_possible_duplicates
-    backup, _data = apply_import(path, rows, corrections)
-    wrote_anything = bool(rows or corrections)
+    backup, _data = apply_import(path, rows, corrections, transfer_pairs, categorisations)
+    wrote_anything = bool(rows or corrections or transfer_pairs or categorisations)
     return ImportBatch(
         exports=exports,
         new_rows=new_rows,
         accepted_possible_duplicates=accepted_possible_duplicates,
         transactions=rows,
         corrections=corrections,
+        transfer_pairs=transfer_pairs,
+        categorisations=categorisations,
         backup_path=backup if wrote_anything else None,
     )
