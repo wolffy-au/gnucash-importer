@@ -67,7 +67,10 @@ Frozen, slotted dataclasses that every other module builds on
 
 - `BookAccount`: a read-only snapshot of one GnuCash account — `guid`, `full_name`
   (colon-joined path without the root, e.g. `Assets:Bank:Everyday`), `account_type` (GnuCash's
-  own type string: `BANK`, `CREDIT`, …), `code`, `placeholder`.
+  own type string: `BANK`, `CREDIT`, …), `code`, `placeholder`, `online_id` (the account's own
+  `online_id` slot, issue #7; read for visibility and the cross-account mis-mapping check in
+  `duplicate.py`, never used as a mapping source — see `mapping.py` below). Like an account
+  number, it is never shown or logged beyond its last 4 characters.
 - `ImportedTransaction`: one export row in neutral form, consumed by every later feature. It
   never holds a full bank account number — only `last4`. Fields: `account`, `last4`, `date`,
   `amount` (money out negative), `narrative`, `bank_category`, `bank_id`, `balance_after`,
@@ -135,7 +138,12 @@ account each produce a distinct `MappingOutcome` (`AMBIGUOUS`, `PLACEHOLDER`, `S
 than a fallback. `last4()` is the only function in the codebase that sees a full account value
 and returns part of it — every other function and output carries `last4` only, enforcing the
 no-full-account-numbers rule. `resolve_named()` handles formats with no account column, where the
-user names the GnuCash account via `--account`.
+user names the GnuCash account via `--account`. `resolve_account` deliberately does **not** try
+`BookAccount.online_id` as a third mapping source: GnuCash's own OFX and AqBanking importers
+build it in importer-specific formats unrelated to a bank CSV export's account column, so
+equality there would either never match or risk matching the wrong account on a coincidental
+digit overlap (issue #7; `specs/002-mvp-import-reconcile/research.md` §Decision: account-level
+`online_id` as a mapping source).
 
 ### `parsers/formats.py` — export format definitions
 
@@ -188,7 +196,12 @@ each other) (`src/gnucash_importer/duplicate.py`). Per row, in order:
 3. An unconsumed split matching on amount and date alone (description differs) is a
    `POSSIBLE_DUPLICATE` — reported to the user, never written unless named with
    `--accept-possible-duplicate`.
-4. Otherwise the row is `NEW`.
+4. Otherwise the row is `NEW`, unless its `bank_id` matches an `online_id`-carrying split in a
+   *different* account than the row was mapped to: that stays `NEW` (the import still runs) but
+   carries reason `CROSS_ACCOUNT_BANK_ID_REASON`, surfaced by `cli.py` under "Probable account
+   mis-mappings" as a warning to review the mapping, not a block (issue #7;
+   `specs/002-mvp-import-reconcile/research.md` §Decision: account-level `online_id` as a
+   mapping source).
 
 `normalise_description()` case-folds and keeps only alphanumeric tokens, so punctuation and
 case differences never block a description match.
@@ -290,7 +303,11 @@ Compares two book snapshots against the bank's own opening and closing balances
   `--accept-possible-duplicate` targets, pairs every `NEW` row via `find_transfer_pairs()`
   (always, no flag), loads and validates `--rules` via `_load_rule_set()`, then categorises
   every row `find_transfer_pairs()` left unpaired via `_categorise()` — a pairing match always
-  wins over a rule match, so a paired row is never offered to `RuleSet.match()` — runs
+  wins over a rule match, so a paired row is never offered to `RuleSet.match()`.
+  `_categorise()`'s fallback account, when no rule matches, is `import_write.find_imbalance_guid()`
+  — the same book-XML-based lookup `apply_import()` uses, reused rather than duplicated by a
+  second, `BookAccounts`-based scan the two could otherwise drift apart from. `_run_import()`
+  then runs
   reconciliation on the rows that would be written, and prints the duplicate, transfer-pair
   and categorisation previews (`print_transfer_preview()`, `print_categorisation_preview()`).
   A blocking mismatch (`_blocking_mismatch()`: a `MISMATCH` with a non-zero

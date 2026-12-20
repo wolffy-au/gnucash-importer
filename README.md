@@ -125,6 +125,9 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   account, old and new amount, both in the dry-run preview and in the success line of an
   apply that corrected one or more splits.
 - Account numbers and `online_id` values are only ever shown by their last 4 digits.
+- A row whose bank id matches an `online_id` on a split in a *different* account than it was
+  mapped to is printed under "Probable account mis-mappings" — a warning to check the mapping,
+  not a block; the row still imports as new.
 - Before categorisation, every pair of new rows with exactly opposite amounts in two
   different accounts within 3 days is treated as one transfer between the user's own
   accounts and written as a single transaction with a real split in each account — never
