@@ -285,3 +285,54 @@ def test_no_existing_transactions_at_all_is_new() -> None:
     (result,) = detect_duplicates((row,), ())
 
     assert result.classification is DuplicateClassification.NEW
+
+
+# --- T003/T004/T005: AMOUNT_MISMATCH classification -----------------------------------------
+
+
+def test_amount_mismatch_classification_when_date_and_description_match_but_amount_differs() -> (
+    None
+):
+    row = _row(when=date(2026, 1, 10), amount=Decimal("-20.00"), narrative="Coffee Shop")
+    split = _split(guid="s1", amount=Decimal("-12.34"))
+    existing = (
+        _transaction(guid="t1", when=date(2026, 1, 11), description="Coffee Shop", splits=(split,)),
+    )
+
+    (result,) = detect_duplicates((row,), existing)
+
+    assert result.classification is DuplicateClassification.AMOUNT_MISMATCH
+    assert result.matched_splits == (split,)
+    assert result.matched_transaction_guid == "t1"
+
+
+def test_a_split_with_online_id_is_never_an_amount_mismatch_candidate() -> None:
+    """FR-006: a split already carrying an online_id must never be an AMOUNT_MISMATCH candidate."""
+    row = _row(
+        when=date(2026, 1, 10), amount=Decimal("-20.00"), narrative="Coffee Shop", bank_id=None
+    )
+    split = _split(guid="s1", amount=Decimal("-12.34"), online_id="txn-other")
+    existing = (
+        _transaction(guid="t1", when=date(2026, 1, 11), description="Coffee Shop", splits=(split,)),
+    )
+
+    (result,) = detect_duplicates((row,), existing)
+
+    assert result.classification is DuplicateClassification.NEW
+    assert result.matched_splits == ()
+
+
+def test_amount_mismatch_consumes_the_split_so_a_second_row_cannot_also_claim_it() -> None:
+    row_a = _row(when=date(2026, 1, 10), amount=Decimal("-20.00"), narrative="Coffee Shop")
+    row_b = _row(when=date(2026, 1, 10), amount=Decimal("-30.00"), narrative="Coffee Shop")
+    split = _split(guid="s1", amount=Decimal("-12.34"))
+    existing = (
+        _transaction(guid="t1", when=date(2026, 1, 11), description="Coffee Shop", splits=(split,)),
+    )
+
+    result_a, result_b = detect_duplicates((row_a, row_b), existing)
+
+    assert result_a.classification is DuplicateClassification.AMOUNT_MISMATCH
+    assert result_a.matched_splits == (split,)
+    assert result_b.classification is DuplicateClassification.NEW
+    assert result_b.matched_splits == ()
