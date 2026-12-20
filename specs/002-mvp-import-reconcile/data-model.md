@@ -38,7 +38,9 @@ business level; this one is the implementation contract. Source:
 
 - `classification`: `NEW`, `DUPLICATE`, or `POSSIBLE_DUPLICATE`
 - `incoming`: matched incoming row
-- `matched_splits`: count-aware existing split matches
+- `matched_splits`: count-aware existing split matches; also set, with `classification` still
+  `NEW`, when `incoming.bank_id` matches an `online_id` in a *different* account than
+  `incoming.account` — a probable account mis-mapping (issue #7), never auto-corrected
 - `reason`: stable human-readable reason
 
 ## ReconciliationResult
