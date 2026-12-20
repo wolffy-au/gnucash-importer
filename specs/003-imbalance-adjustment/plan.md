@@ -80,8 +80,8 @@ precedent of keeping design-level types in `data-model.md` rather than `spec.md`
 | UML type | Status | Embedded in |
 |---|---|---|
 | Class (design-level) | [Used](diagrams/class-data-model.puml) | `data-model.md`. |
-| Component | Not used | No new module boundary (Project Structure, below): the change lives inside the existing `models`/`duplicate`/`import_write`/`cli` modules spec 002's component diagram already shows. |
-| Package | Not used | No new source package. |
+| Component | Unchanged (see 002) | Below — `specs/002-mvp-import-reconcile`'s own diagram, not redrawn. |
+| Package | Unchanged (see 002) | Below — `specs/002-mvp-import-reconcile`'s own diagram, not redrawn. |
 
 ![Design-level class diagram of the extended duplicate/write types](diagrams/class-data-model.svg)
 
@@ -89,6 +89,18 @@ precedent of keeping design-level types in `data-model.md` rather than `spec.md`
 `DuplicateResult.matched_transaction_guid`, `ImportBatch.corrections`) and the one new
 function, `correct_amount_mismatches`, against the unchanged existing types. Source:
 [`diagrams/class-data-model.puml`](diagrams/class-data-model.puml).*
+
+![Component diagram, unchanged from spec 002](../002-mvp-import-reconcile/diagrams/component-modules.svg)
+
+*Component: no new module boundary — this feature's additive changes to `models`,
+`duplicate`, `import_write` and `cli` all sit inside the same module boundaries
+`specs/002-mvp-import-reconcile` already drew. Source:
+[`specs/002-mvp-import-reconcile/diagrams/component-modules.puml`](../002-mvp-import-reconcile/diagrams/component-modules.puml).*
+
+![Package diagram, unchanged from spec 002](../002-mvp-import-reconcile/diagrams/package-modules.svg)
+
+*Package: no new source package. Source:
+[`specs/002-mvp-import-reconcile/diagrams/package-modules.puml`](../002-mvp-import-reconcile/diagrams/package-modules.puml).*
 
 ## Project Structure
 

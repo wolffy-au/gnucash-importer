@@ -189,7 +189,7 @@ types below.
 | Use case | [Used](diagrams/use-cases.puml) | The opt-in flag as an `<<extend>>` of apply, scoped to identified candidates only. |
 | Activity | [Used](diagrams/activity-corrected-apply.puml) | Classification, the block-vs-correct branch, and where correction sits relative to the normal write and post-write reconciliation. |
 | State machine | [Used](diagrams/state-incoming-row-correction.puml) | Extends spec 002's incoming-row states with AmountMismatch, Correcting and Corrected. |
-| Timing | Not used | Spec 002's `timing-balance-window.puml` already covers the export-window timing this feature reuses unchanged; correction works at the row/split level, not a new timing concern. |
+| Timing | [Unchanged (see 002)](../002-mvp-import-reconcile/diagrams/timing-balance-window.puml) | Correction works at the row/split level, not a new timing concern; the export-window timing it reuses is exactly `specs/002-mvp-import-reconcile`'s own, embedded below. |
 | Sequence | [Used](diagrams/sequence-corrected-apply.puml) | Where the correction step fits around spec 002's existing apply sequence. |
 | Class (conceptual) | [Used](diagrams/class-domain.puml) | The new Amount correction entity and its relationships to a `DuplicateResult`, the matched split and the import batch. |
 | Object | [Used](diagrams/object-correction-example.puml) | A worked synthetic before/after example of one corrected split. |
@@ -197,11 +197,20 @@ types below.
 | Interaction overview | Not used | Adds no information beyond the activity/sequence diagrams. |
 | Composite structure | Not used | The CLI is a single local process. |
 | Deployment | Not used | No deployed services or runtime nodes. |
-| Component | Not used | No new module boundary; the change lives inside the existing `duplicate`/`import_write`/`cli` modules (left to `plan.md` if it warrants one). |
-| Package | Not used | No new source package. |
-| Profile | Not used | No custom UML stereotypes are needed. |
+| Component | [Unchanged (see 002)](../002-mvp-import-reconcile/diagrams/component-modules.puml) | No new module boundary; `plan.md` embeds spec 002's own component diagram directly rather than redrawing it. |
+| Package | [Unchanged (see 002)](../002-mvp-import-reconcile/diagrams/package-modules.puml) | No new source package; `plan.md` embeds spec 002's own package diagram directly. |
+| Profile | Not used | No custom UML stereotypes are needed; same as spec 002. |
 
-Diagrams for this feature are stored in `specs/003-imbalance-adjustment/diagrams/`.
+Diagrams for this feature are stored in `specs/003-imbalance-adjustment/diagrams/`. Three UML
+types are unchanged from `specs/002-mvp-import-reconcile`, rather than redrawn: Timing (below),
+and Component/Package (embedded in `plan.md`, next to the code they describe).
+
+![Timing diagram: export-window timing, unchanged from spec 002](../002-mvp-import-reconcile/diagrams/timing-balance-window.svg)
+
+*Timing: the three-day duplicate window and export-end-date reconciliation behaviour this
+feature's row-level correction sits inside, exactly as `specs/002-mvp-import-reconcile`
+defined it — no new timing concern. Source:
+[`specs/002-mvp-import-reconcile/diagrams/timing-balance-window.puml`](../002-mvp-import-reconcile/diagrams/timing-balance-window.puml).*
 
 ## Requirements
 
