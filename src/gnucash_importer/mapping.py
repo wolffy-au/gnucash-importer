@@ -60,6 +60,12 @@ def resolve_account(value: str, accounts: BookAccounts) -> AccountMapping:
 
     Never guesses: several matching codes are AMBIGUOUS, and a CSV map entry whose account
     is gone is STALE_MAP without trying the codes (FR-007).
+
+    Deliberately does not also try `BookAccount.online_id` as a mapping source: GnuCash's own
+    importers build it differently per import method (OFX uses libofx's ACCTID, AqBanking
+    builds bankcode+accountnumber) and a bank CSV export's account column is neither, so
+    equality would either never match or, worse, coincidentally match the wrong account by
+    overlapping digits (research.md, "account-level online_id as a mapping source").
     """
     shown = last4(value)
     guid = accounts.csv_account_map.get(value)

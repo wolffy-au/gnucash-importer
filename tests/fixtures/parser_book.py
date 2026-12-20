@@ -42,6 +42,7 @@ HOME_LOAN_NUMBER = "000999000111"  # CSV account map key for Home Loan
 STALE_NUMBER = "000666000666"  # CSV account map key whose account was deleted
 PLACEHOLDER_NUMBER = "000555666777"  # code of the placeholder account Assets:Bank
 UNMAPPED_NUMBER = "000222000888"  # in neither the map nor any code
+HOME_LOAN_ONLINE_ID = "AqB-000999000111"  # Home Loan's own account-level online_id
 
 _HEADER = """<?xml version="1.0" encoding="utf-8" ?>
 <gnc-v2
@@ -336,7 +337,8 @@ def book_xml() -> str:
             HOME_LOAN_GUID,
             "LIABILITY",
             LIABILITIES_GUID,
-            slots=_csv_map({HOME_LOAN_NUMBER: HOME_LOAN_GUID, STALE_NUMBER: DELETED_GUID}),
+            slots=_csv_map({HOME_LOAN_NUMBER: HOME_LOAN_GUID, STALE_NUMBER: DELETED_GUID})
+            + _slot("online_id", "string", HOME_LOAN_ONLINE_ID),
         ),
         _account("Imbalance-AUD", IMBALANCE_GUID, "BANK", ROOT_GUID),
     ]

@@ -14,6 +14,9 @@ from gnucash_importer.models import (
 
 POSSIBLE_DUPLICATE_DAYS = 3
 BANK_ID_MATCH_REASON = "matched account split by bank transaction id"
+CROSS_ACCOUNT_BANK_ID_REASON = (
+    "bank transaction id matches a split in a different account; check the account mapping"
+)
 
 
 def normalise_description(value: str) -> str:
@@ -44,6 +47,27 @@ def _find_bank_id_match(
         return None
     for split, _transaction in available:
         if not _is_unconsumed_account_split(split, row, consumed):
+            continue
+        if split.online_id is not None and row.bank_id == split.online_id:
+            return split
+    return None
+
+
+def _find_cross_account_bank_id_match(
+    row: ImportedTransaction,
+    available: Sequence[tuple[ExistingSplit, ExistingTransaction]],
+    consumed: set[str],
+) -> ExistingSplit | None:
+    """A split elsewhere in the book whose `online_id` matches this row's bank id.
+
+    Only ever considered after `_find_bank_id_match` has already failed to match within the
+    row's own account: a probable account-mapping mistake (the row belongs to a different
+    account than the one it was mapped to), reported but never auto-corrected.
+    """
+    if row.bank_id is None:
+        return None
+    for split, _transaction in available:
+        if split.guid in consumed or split.account_guid == row.account.guid:
             continue
         if split.online_id is not None and row.bank_id == split.online_id:
             return split
@@ -139,6 +163,14 @@ def _classify_row(
             (split,),
             "matched account split by date and description but amount differs",
             matched_transaction_guid=transaction.guid,
+        )
+    cross_account_match = _find_cross_account_bank_id_match(row, available, consumed)
+    if cross_account_match is not None:
+        return DuplicateResult(
+            DuplicateClassification.NEW,
+            row,
+            (cross_account_match,),
+            CROSS_ACCOUNT_BANK_ID_REASON,
         )
     return DuplicateResult(DuplicateClassification.NEW, row)
 

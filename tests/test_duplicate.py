@@ -116,6 +116,35 @@ def test_bank_id_only_matches_when_both_sides_have_one() -> None:
     assert "amount, date and description" in result.reason
 
 
+# --- issue #7: a bank_id matching a split in a different account is a probable mis-mapping -
+
+
+def test_bank_id_matching_a_different_account_is_new_with_a_mismapping_reason() -> None:
+    """A bank id that only matches elsewhere in the book is reported, not silently NEW."""
+    row = _row(account=ACCOUNT, bank_id="txn-99", amount=Decimal("-50.00"), narrative="Unseen")
+    other_account_split = _split(guid="s1", account_guid=OTHER_ACCOUNT.guid, online_id="txn-99")
+    existing = (_transaction(guid="t1", splits=(other_account_split,)),)
+
+    (result,) = detect_duplicates((row,), existing)
+
+    assert result.classification is DuplicateClassification.NEW
+    assert result.matched_splits == (other_account_split,)
+    assert "different account" in result.reason
+
+
+def test_bank_id_match_in_the_mapped_account_takes_precedence_over_cross_account() -> None:
+    """A same-account bank_id match must win; the cross-account check is only a NEW fallback."""
+    row = _row(account=ACCOUNT, bank_id="txn-99", amount=Decimal("-50.00"), narrative="Unseen")
+    own_account_split = _split(guid="s1", account_guid=ACCOUNT.guid, online_id="txn-99")
+    other_account_split = _split(guid="s2", account_guid=OTHER_ACCOUNT.guid, online_id="txn-99")
+    existing = (_transaction(guid="t1", splits=(own_account_split, other_account_split)),)
+
+    (result,) = detect_duplicates((row,), existing)
+
+    assert result.classification is DuplicateClassification.DUPLICATE
+    assert result.matched_splits == (own_account_split,)
+
+
 # --- T020: split-level amount/date/description matching, scoped to account_guid -----------
 
 

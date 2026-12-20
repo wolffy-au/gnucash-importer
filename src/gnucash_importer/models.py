@@ -9,13 +9,19 @@ from pathlib import Path
 
 @dataclass(frozen=True, slots=True)
 class BookAccount:
-    """Read-only snapshot of one GnuCash account."""
+    """Read-only snapshot of one GnuCash account.
+
+    `online_id` identifies the bank account itself (set by GnuCash's own OFX/AqBanking
+    importers) and may contain the full bank account number: treat it like one, never
+    shown or logged beyond its last 4 characters (FR-013 of the parser spec).
+    """
 
     guid: str
     full_name: str  # colon-joined path without the root, e.g. "Assets:Bank:Everyday"
     account_type: str  # GnuCash type: BANK, CREDIT, LIABILITY, ...
     code: str | None  # as stored, separators included
     placeholder: bool
+    online_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
