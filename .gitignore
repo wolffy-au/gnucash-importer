@@ -14,7 +14,7 @@ build/
 *.csv
 !tests/fixtures/*.csv
 data/
-rules.json
+rules.toml
 .env*
 .sonar/
 .dccache

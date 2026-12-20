@@ -118,7 +118,11 @@ synthetic books in `tests/fixtures/`:
 
 Feature work follows Spec Kit (`speckit-specify` → `plan` → `tasks` → `implement`) against
 the constitution. Requirements get stable IDs (`FR-001`, `SC-001`), must be measurable, and
-map to tasks and tests in `tasks.md`; run `speckit-analyze` before implementing.
+map to tasks and tests in `tasks.md`; run `speckit-analyze` before implementing. A requirement
+inserted beside an existing one during `speckit-clarify` (after numbering is already in use
+elsewhere) may take a letter suffix (`FR-008a`) rather than renumbering everything after it;
+prefer this only when renumbering would touch many already-cited IDs across `plan.md`/
+`tasks.md`/`research.md`.
 
 ### UML diagrams in specs
 

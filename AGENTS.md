@@ -54,7 +54,7 @@ the gate skips it with a warning when no token is set.
 
 ## Hard rules
 
-- **Never commit real financial data**: bank exports, `.gnucash` books, `rules.json`. Tests use
+- **Never commit real financial data**: bank exports, `.gnucash` books, `rules.toml`. Tests use
   synthetic fixtures. `.gitignore` and `pre_push_checks.sh` enforce this; do not weaken either.
 - **Writes are dry-run by default.** The book is backed up before any `--apply`, and existing
   transactions are never modified.

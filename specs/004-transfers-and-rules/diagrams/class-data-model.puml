@@ -16,6 +16,11 @@ class CategoryRule {
   target_account : BookAccount
 }
 
+class RuleSet {
+  rules : tuple[CategoryRule, ...]
+  match(narrative) : CategoryRule | None
+}
+
 class CategorisationOutcome {
   row : ImportedTransaction
   matched_rule : CategoryRule | None
@@ -48,6 +53,7 @@ class RulesFileError {
   problems : tuple[Problem, ...]
 }
 
+RuleSet "1" o-- "many" CategoryRule : rules
 CategorisationOutcome "many" --> "0..1" CategoryRule : matched_rule
 CategorisationOutcome "1" --> "1" ImportedTransaction : row
 TransferPair "1" --> "2" ImportedTransaction : row_a, row_b
