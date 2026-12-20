@@ -18,13 +18,13 @@ reporting a correction) can be delivered and tested independently, per `spec.md`
 
 **Purpose**: Classification is shared infrastructure both user stories build on.
 
-- [ ] T002 Add `DuplicateClassification.AMOUNT_MISMATCH` and `DuplicateResult.
-  matched_transaction_guid` (`data-model.md` `DuplicateClassification`, `DuplicateResult.
-  matched_transaction_guid`) in `src/gnucash_importer/models.py`
+- [ ] T002 Add `DuplicateClassification.AMOUNT_MISMATCH`, `DuplicateResult.
+  matched_transaction_guid` and `ImportBatch.corrections` (`data-model.md` `DuplicateResult.
+  classification`, `DuplicateResult.matched_transaction_guid`, `ImportBatch.corrections`) in
+  `src/gnucash_importer/models.py`
 - [ ] T003 [P] Test `AMOUNT_MISMATCH` classification: an unconsumed, `online_id`-free split
   matching an incoming row's date window and exact normalised description, but not its
-  amount (`data-model.md` `DuplicateClassification.AMOUNT_MISMATCH`) in
-  `tests/test_duplicate.py`
+  amount (`data-model.md` `DuplicateResult.classification`) in `tests/test_duplicate.py`
 - [ ] T004 [P] Test a split already carrying an `online_id` is never claimed as an
   `AMOUNT_MISMATCH` candidate (`data-model.md` `ExistingSplit.online_id`, FR-006) in
   `tests/test_duplicate.py`
@@ -32,8 +32,8 @@ reporting a correction) can be delivered and tested independently, per `spec.md`
   unavailable to a second incoming row (edge case in `spec.md`) in `tests/test_duplicate.py`
 - [ ] T006 Implement the `AMOUNT_MISMATCH` matching branch, consuming the matched split and
   setting `DuplicateResult.matched_transaction_guid` from its owning `ExistingTransaction.guid`
-  (`data-model.md` `DuplicateResult.matched_transaction_guid`; depends on T002), in
-  `src/gnucash_importer/duplicate.py`
+  (`data-model.md` `DuplicateResult.classification`, `DuplicateResult.
+  matched_transaction_guid`; depends on T002), in `src/gnucash_importer/duplicate.py`
 
 **Checkpoint**: Classification ready; both user stories can build on it independently.
 
@@ -57,8 +57,9 @@ adds one Imbalance split, and reconciles.
   `AMOUNT_MISMATCH` candidate unwritten and a resulting mismatch still blocks with exit code
   `EXIT_RECONCILIATION` and no change to the book (FR-002) in `tests/test_cli.py`
 - [ ] T010 [P] [US1] Test `--apply --allow-imbalance-adjustment` corrects every candidate in
-  one run with no per-row naming (FR-003) and the account reconciles afterward in
-  `tests/test_cli.py`
+  one run with no per-row naming (FR-003), the account reconciles afterward, and the run's
+  `ImportBatch.corrections` names exactly the `AMOUNT_MISMATCH` results resolved (`data-model.md`
+  `ImportBatch.corrections`; FR-007) in `tests/test_cli.py`
 - [ ] T011 [P] [US1] Test `--allow-imbalance-adjustment` has no observable effect on a run
   with no `AMOUNT_MISMATCH` candidates (FR-012) in `tests/test_cli.py`
 - [ ] T012 [P] [US1] Test a post-write reconciliation mismatch after a correction still
@@ -74,10 +75,11 @@ adds one Imbalance split, and reconciles.
   `imbalance_amount` with the review-flagging memo (`data-model.md` Amount correction
   `old_amount`, `new_amount`, `imbalance_amount`, `memo`; FR-004, FR-005; research.md D-003)
   — depends on T002, T006
-- [ ] T014 [US1] Add the `--allow-imbalance-adjustment` flag to the argument parser and call
+- [ ] T014 [US1] Add the `--allow-imbalance-adjustment` flag to the argument parser, call
   `correct_amount_mismatches` for every `AMOUNT_MISMATCH` result before the normal new-row
-  write, within the same backup/atomic-replace run, in `src/gnucash_importer/cli.py` —
-  depends on T013
+  write within the same backup/atomic-replace run, and record the resolved results on
+  `ImportBatch.corrections` (`data-model.md` `ImportBatch.corrections`; FR-007) in
+  `src/gnucash_importer/cli.py` — depends on T013
 - [ ] T015 [US1] Re-run post-write reconciliation against the corrected book and route a
   remaining mismatch to the existing failure path (FR-011) in `src/gnucash_importer/cli.py` —
   depends on T014
@@ -109,8 +111,9 @@ account and old/new amounts, without needing to open the book.
 - [ ] T019 [US2] Add the `AMOUNT_MISMATCH` section to `print_duplicate_preview`, naming each
   candidate's account, old amount and new amount (FR-009) in `src/gnucash_importer/cli.py` —
   depends on T006
-- [ ] T020 [US2] Add the corrected-account lines (old and new amount) to the post-apply
-  success output, alongside the existing "Wrote N transaction(s)" line (FR-010) in
+- [ ] T020 [US2] Add the corrected-account lines (old and new amount, derived from
+  `ImportBatch.corrections`) to the post-apply success output, alongside the existing "Wrote N
+  transaction(s)" line (`data-model.md` `ImportBatch.corrections`; FR-010) in
   `src/gnucash_importer/cli.py` — depends on T014
 
 **Checkpoint**: Both user stories are independently functional; a run can be understood from

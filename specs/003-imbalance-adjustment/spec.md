@@ -214,10 +214,10 @@ Diagrams for this feature are stored in `specs/003-imbalance-adjustment/diagrams
   `DUPLICATE`/`POSSIBLE_DUPLICATE`/`NEW` tiers from `specs/002-mvp-import-reconcile`
   FR-002..FR-007, consumes the matched split the same count-aware way, and never changes those
   existing tiers' own matching rules.
-- **FR-002**: Without `--allow-imbalance-adjustment`, an `AMOUNT_MISMATCH` row MUST be
-  reported (its count, account, old amount and new amount) but never written; `--apply`
-  without the flag MUST behave exactly as `specs/002-mvp-import-reconcile` FR-011 — any
-  resulting account-level reconciliation mismatch blocks `--apply` with no change to the book.
+- **FR-002**: Without `--allow-imbalance-adjustment`, an `AMOUNT_MISMATCH` row MUST never be
+  written; `--apply` without the flag MUST behave exactly as `specs/002-mvp-import-reconcile`
+  FR-011 — any resulting account-level reconciliation mismatch blocks `--apply` with no change
+  to the book. The row is still reported per FR-009 regardless of the flag.
 - **FR-003**: With `--allow-imbalance-adjustment`, `--apply` MUST resolve every
   `AMOUNT_MISMATCH` row from the run, with no further per-row naming.
 - **FR-004**: Resolving one `AMOUNT_MISMATCH` row MUST: (a) correct the matched existing

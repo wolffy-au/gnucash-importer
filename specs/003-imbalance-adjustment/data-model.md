@@ -1,8 +1,8 @@
 # Phase 1 Data Model: Opt-In Split Correction
 
-Extends `specs/002-mvp-import-reconcile/data-model.md`'s types in `models.py`. Only the two
-changes below are new; every other type (`BookAccount`, `ImportedTransaction`,
-`ExistingSplit`, `ExistingTransaction`, `ReconciliationResult`, `ImportBatch`) is unchanged.
+Extends `specs/002-mvp-import-reconcile/data-model.md`'s types in `models.py`. Three changes
+are new (below); every other type (`BookAccount`, `ImportedTransaction`, `ExistingSplit`,
+`ExistingTransaction`, `ReconciliationResult`) is unchanged.
 
 ## `DuplicateClassification` (extended)
 
@@ -44,6 +44,27 @@ class DuplicateResult:
   non-`None` `matched_transaction_guid`; this is enforced where the result is constructed in
   `duplicate.py`, not by the dataclass itself (consistent with how `DUPLICATE`'s one-split
   invariant is enforced today).
+
+## `ImportBatch` (extended)
+
+```python
+@dataclass(frozen=True, slots=True)
+class ImportBatch:
+    exports: tuple[Path, ...]
+    new_rows: tuple[ImportedTransaction, ...]
+    accepted_possible_duplicates: tuple[ImportedTransaction, ...] = ()
+    transactions: tuple[ImportedTransaction, ...] = ()
+    corrections: tuple[DuplicateResult, ...] = ()  # new (D-005); the AMOUNT_MISMATCH results resolved this run
+    backup_path: Path | None = None
+```
+
+- **New field**: `corrections` — every `AMOUNT_MISMATCH` `DuplicateResult` actually resolved
+  in the run (FR-007). Empty when `--allow-imbalance-adjustment` was not given, or when no
+  candidate existed. Satisfies "traceable to the import batch…exactly as every other write
+  this tool makes" the same way `transactions` already does for ordinary writes (D-005).
+- **Derivable from it**: the corrected account (`result.incoming.account`), old amount
+  (`result.matched_splits[0].amount`) and new amount (`result.incoming.amount`) used by both
+  the Amount correction entity below and the post-apply CLI reporting (FR-010).
 
 ## New entity: Amount correction (conceptual only — no new dataclass)
 

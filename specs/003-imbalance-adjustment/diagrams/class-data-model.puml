@@ -53,11 +53,21 @@ class "correct_amount_mismatches()" as Writer <<function>> {
   memo : str
 }
 
+class ImportBatch {
+  exports : list[str]
+  new_rows : list[IncomingRow]
+  accepted_possible_duplicates : list[IncomingRow]
+  transactions : list[IncomingRow]
+  corrections : list[DuplicateResult] <<new>>
+  backup_path : str | None
+}
+
 DuplicateResult --> ExistingSplit : matched_splits
 DuplicateResult ..> ExistingTransaction : matched_transaction_guid\n(AMOUNT_MISMATCH only) <<new>>
 DuplicateResult ..> Writer : AMOUNT_MISMATCH rows,\nwith --allow-imbalance-adjustment <<new>>
 Writer --> ExistingSplit : corrects amount in place <<new>>
 Writer --> ExistingTransaction : adds one new split <<new>>
+ImportBatch --> DuplicateResult : corrections\n(FR-007 traceability) <<new>>
 note right of Writer
   Not a new dataclass: a plain
   function in import_write.py,
