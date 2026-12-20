@@ -1,4 +1,4 @@
-"""Command-line entry point: `gnucash-importer read` reads exports and prints a summary."""
+"""Command-line entry point: `read`, `import` and `reconcile` bank CSV exports into a book."""
 
 import argparse
 import logging
