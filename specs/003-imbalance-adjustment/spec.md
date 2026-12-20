@@ -201,9 +201,9 @@ types below.
 | Package | [Unchanged (see 002)](../002-mvp-import-reconcile/diagrams/package-modules.puml) | No new source package; `plan.md` embeds spec 002's own package diagram directly. |
 | Profile | Not used | No custom UML stereotypes are needed; same as spec 002. |
 
-Diagrams for this feature are stored in `specs/003-imbalance-adjustment/diagrams/`. Three UML
-types are unchanged from `specs/002-mvp-import-reconcile`, rather than redrawn: Timing (below),
-and Component/Package (embedded in `plan.md`, next to the code they describe).
+Diagrams unique to this feature are stored in `specs/003-imbalance-adjustment/diagrams/`;
+three more are reused unchanged from `specs/002-mvp-import-reconcile`, rather than redrawn:
+Timing (below), and Component/Package (embedded in `plan.md`, next to the code they describe).
 
 ![Timing diagram: export-window timing, unchanged from spec 002](../002-mvp-import-reconcile/diagrams/timing-balance-window.svg)
 
