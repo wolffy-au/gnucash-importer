@@ -1,3 +1,14 @@
+## v0.3.0 (2026-12-20)
+
+### Feat
+
+- **cli**: add --allow-imbalance-adjustment opt-in split correction
+- **dedupe**: add AMOUNT_MISMATCH classification tier
+
+### Fix
+
+- **cli**: harden amount-mismatch correction against bad matches
+
 ## v0.2.1 (2026-12-19)
 
 ### Fix
