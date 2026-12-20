@@ -1,0 +1,40 @@
+@startuml
+title Conceptual class diagram: transfer pairing and categorisation rules (Key Entities)
+
+class "Imported Transaction" as Tx {
+  account : mapped GnuCash account
+  date : the row's date
+  amount : signed, money out negative
+  narrative : the row's description
+}
+
+class "Transfer Pair" as Pair {
+  window : 3-day pairing tolerance, no amount tolerance
+}
+
+class "Transfer Candidate /\nAmbiguity Report" as Report {
+  outcome : paired, ambiguous,\nalready-in-book, or unpaired
+}
+
+class "Category Rule" as Rule {
+  pattern : case-insensitive substring to match
+  target account : the GnuCash account to post to
+  order : position in the rules file
+}
+
+class "Rules File" as RulesFile {
+  path : the user-owned, git-ignored TOML file
+}
+
+class "Categorisation Outcome" as Outcome {
+  matched rule : the winning rule, or none
+  target account : the chosen account,\nor Imbalance
+}
+
+Tx "2" --> "0..1" Pair : opposite legs of
+Pair --> Report : recorded as
+Tx "1" --> "0..1" Report : considered for pairing as
+RulesFile "1" *-- "many" Rule : contains, in order
+Tx "1" --> "1" Outcome : classified as
+Outcome "many" --> "0..1" Rule : matched by
+@enduml
