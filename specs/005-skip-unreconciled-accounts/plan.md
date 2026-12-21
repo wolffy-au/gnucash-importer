@@ -45,7 +45,22 @@ the `--allow-imbalance-adjustment` correction-exclusion combination, and the
 it was meant to guard against: the post-write reconciliation check (FR-022) only excluded
 `blocked` accounts, not the clean leg of a pair withheld because its *other* leg was blocked,
 so a legitimate skip run could fail with a false "post-write reconciliation mismatch" even
-though nothing had been written. `cli.py`'s post-write check was fixed to exclude every
-account whose rows were withheld this run, not just the ones that were themselves mismatched,
-and all five tests (the four new ones plus the pre-existing suite) pass. `bash
-scripts/pre_commit_checks.sh` was re-run after these edits to confirm nothing else broke.
+though nothing had been written.
+
+An initial fix (excluding every account whose rows were withheld this run from the check
+outright) was itself too coarse, caught by a `code-review --fix` pass before the PR was
+opened: blanket-excluding an account would also hide a *genuine* new mismatch from
+something else that account legitimately wrote this run (an unrelated accepted duplicate or
+categorised row), not just the withheld pair leg. The check was redone to be amount-aware
+instead of account-blind: it tracks exactly how much each account's rows were short by this
+run (every withheld accepted duplicate, correction delta, pair leg and categorisation
+outcome, summed per account) and only flags an account when its actual post-write
+`introduced_difference` differs from what withholding that exact amount would explain —
+still comparing only accounts the reconciliation reports as genuinely `MISMATCH`, since a
+transfer pair's two legs can land on different dates and make an `AGREE` account's
+`introduced_difference` read non-zero for reasons unrelated to any bug (a pre-existing
+quirk of the per-account opening/closing split, not something this spec introduced). A
+dedicated test (monkeypatching a corrupted post-write result into an account that *also*
+withheld a pair leg) confirms the check still catches a real problem there. All nine tests
+for this flag, and the full suite, pass. `bash scripts/pre_commit_checks.sh` was re-run
+after these edits to confirm nothing else broke.
