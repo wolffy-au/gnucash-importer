@@ -1803,6 +1803,176 @@ def test_apply_with_the_flag_and_every_account_mismatched_writes_nothing_but_sti
     assert "Wrote 0 transaction(s)" in capsys.readouterr().out
 
 
+def test_skip_flag_has_no_observable_effect_when_nothing_mismatches(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Acceptance Scenario 1: with every mapped account reconciling, the flag changes nothing."""
+    export = tmp_path / "skip-no-op.csv"
+    export.write_text(
+        "Bank Account,Date,Narrative,Debit Amount,Credit Amount,Balance,Categories,Serial\n"
+        f"{pb.HOME_LOAN_NUMBER},10/11/2026,Payment,50.00,,-50.00,,\n",
+        encoding="utf-8",
+    )
+
+    from fixtures.parser_book import write_book
+
+    book_without_flag = write_book(tmp_path / "book-without-skip.gnucash", gzip=True)
+    rc_without_flag = main(["import", str(export), "--book", str(book_without_flag), "--apply"])
+    out_without_flag = capsys.readouterr().out
+
+    book_with_flag = write_book(tmp_path / "book-with-skip.gnucash", gzip=True)
+    rc_with_flag = main(
+        [
+            "import",
+            str(export),
+            "--book",
+            str(book_with_flag),
+            "--apply",
+            "--skip-unreconciled-accounts",
+        ]
+    )
+    out_with_flag = capsys.readouterr().out
+
+    assert rc_without_flag == rc_with_flag == 0
+
+    def _strip_backup_path(out: str) -> str:
+        return out.split("backup at")[0]
+
+    assert _strip_backup_path(out_without_flag) == _strip_backup_path(out_with_flag)
+
+
+def test_skip_excludes_the_amount_mismatch_correction_too(
+    fixtures_dir: Path, book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Edge case: with --allow-imbalance-adjustment also given, a skipped account's own
+
+    AMOUNT_MISMATCH correction is excluded along with the rest of its rows, not applied —
+    the account is seeded with an extra, unrelated entry the correction cannot fix, so it
+    stays blocked (and thus skipped) even after the correction delta is accounted for.
+    """
+    export = fixtures_dir / "parser-amount-mismatch.csv"
+    everyday = load_book_accounts(book_path).by_guid[pb.EVERYDAY_GUID]
+    phantom = ImportedTransaction(
+        account=everyday,
+        last4=None,
+        date=date(2026, 11, 1),
+        amount=Decimal("10.00"),
+        narrative="Phantom addition",
+        bank_category=None,
+        bank_id=None,
+        balance_after=None,
+        format_name="debit-credit-balance",
+        source_file=Path("seed.csv"),
+        source_line=1,
+    )
+    apply_import(book_path, rows=(phantom,))
+
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--allow-imbalance-adjustment",
+                "--skip-unreconciled-accounts",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Skipping" in out
+    assert "Assets:Bank:Everyday" in out.split("Skipping", 1)[1]
+
+    opening_transactions = [
+        transaction
+        for transaction in load_existing_transactions(book_path)
+        if transaction.description == "Opening balance"
+    ]
+    assert len(opening_transactions) == 1
+    (opening_split,) = [
+        split for split in opening_transactions[0].splits if split.account_guid == everyday.guid
+    ]
+    assert opening_split.amount == Decimal("100.00")  # correction excluded, never applied
+
+
+def test_skip_excludes_a_transfer_pair_spanning_a_skipped_and_a_clean_account(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Edge case: a transfer pair with one leg in a skipped account withholds both legs,
+
+    even though the other leg's own account never introduces a mismatch by itself."""
+    export = tmp_path / "skip-pair.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},02/11/2026,Transfer to Bills,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},10/11/2026,BILL PAYMENT,10.00,,40.00,,\n"
+        + f"{pb.BILLS_NUMBER},01/11/2026,TRANSFER IN,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    _seed_phantom_bills_transaction(book_path)
+    before = book_path.read_bytes()
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--skip-unreconciled-accounts",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Skipping" in out
+    skipping_section = out.split("Skipping", 1)[1]
+    assert "Assets:Bank:Bills" in skipping_section
+    assert "Assets:Bank:Everyday" not in skipping_section
+    assert "Wrote 0 transaction(s)" in out
+    assert book_path.read_bytes() == before  # the pair's clean Everyday leg is withheld too
+
+
+def test_skip_excludes_an_accepted_possible_duplicate_too(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Edge case: accepting a possible duplicate for a skipped account's row has no effect;
+
+    it is withheld exactly like the rest of that account's rows. Accepting it is what makes
+    the account's rows introduce a mismatch in the first place (it would double the phantom
+    entry it duplicates), so the skip only takes effect because the acceptance was offered.
+    """
+    export = tmp_path / "skip-accept.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER + f"{pb.BILLS_NUMBER},02/11/2026,Possible dup test,,99.00,99.00,,\n",
+        encoding="utf-8",
+    )
+    _seed_phantom_bills_transaction(book_path)
+    before = book_path.read_bytes()
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--skip-unreconciled-accounts",
+                "--accept-possible-duplicate",
+                f"{export}:2",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Skipping" in out
+    assert "Assets:Bank:Bills" in out.split("Skipping", 1)[1]
+    assert "Wrote 0 transaction(s)" in out
+    assert book_path.read_bytes() == before  # the accepted duplicate was withheld too
+
+
 # --- -h documents every option, not just every option's name ------------------------------
 
 

@@ -35,8 +35,17 @@ to run through `speckit-tasks`/`speckit-implement`).
 
 ## Verification
 
-The existing implementation's test suite (`tests/test_cli.py`, the
-`--skip-unreconciled-accounts` tests added alongside commit `40fcf6b`) already covers every
-acceptance scenario in `spec.md`; no new tests were written for this spec, since it documents
-behaviour the tests already verify. `bash scripts/pre_commit_checks.sh` was re-run after these
-documentation edits to confirm nothing else broke.
+The implementation's original test suite (`tests/test_cli.py`, the
+`--skip-unreconciled-accounts` tests added alongside commit `40fcf6b`) covered User Story 1's
+four acceptance scenarios and User Story 2's output assertions, but a `speckit-analyze`-driven
+consistency pass found four of this spec's own edge cases with no direct test: the flag's
+no-op case (Acceptance Scenario 1), a transfer pair spanning a skipped and a clean account,
+the `--allow-imbalance-adjustment` correction-exclusion combination, and the
+`--accept-possible-duplicate` combination. Writing the transfer-pair test surfaced a real bug
+it was meant to guard against: the post-write reconciliation check (FR-022) only excluded
+`blocked` accounts, not the clean leg of a pair withheld because its *other* leg was blocked,
+so a legitimate skip run could fail with a false "post-write reconciliation mismatch" even
+though nothing had been written. `cli.py`'s post-write check was fixed to exclude every
+account whose rows were withheld this run, not just the ones that were themselves mismatched,
+and all five tests (the four new ones plus the pre-existing suite) pass. `bash
+scripts/pre_commit_checks.sh` was re-run after these edits to confirm nothing else broke.
