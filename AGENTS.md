@@ -77,6 +77,10 @@ the gate skips it with a warning when no token is set.
 - **Branching:** trunk-based. `main` only changes via PR; work on `feature/**` or
   `bugfix/**` (Spec Kit: `feature/NNN-short-name`). Releases go through `release/vX.Y.Z` and a
   human-merged PR ([`RELEASE.md`](RELEASE.md)).
+- **Rebase merges only, never a merge commit.** The repo is configured for rebase merging; a
+  two-parent merge commit on `main` (even a content-only no-op one) violates that and must be
+  undone. Landing another branch's work on `main` directly (not through a GitHub-merged PR):
+  rebase or fast-forward onto `main`'s tip, never `git merge --no-ff`.
 - Tests: one `tests/test_<module>.py` per module, positive and negative cases.
 - Feature work may be spec-driven: `speckit-specify` → `speckit-plan` → `speckit-tasks` →
   `speckit-implement`, against `.specify/memory/constitution.md`. During
