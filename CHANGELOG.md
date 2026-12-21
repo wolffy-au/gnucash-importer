@@ -1,3 +1,16 @@
+## v0.5.0 (2026-12-21)
+
+### Feat
+
+- **cli**: add --skip-unreconciled-accounts to import per account
+- **cli**: show source location and narrative in amount-mismatch preview
+
+### Fix
+
+- merge quality-uplift's duplicate-literal fix for v0.5.0
+- **cli**: extract duplicated argparse help strings to constants
+- **cli**: document every import/reconcile option in --help
+
 ## v0.4.0 (2026-12-20)
 
 ### Feat
