@@ -14,6 +14,7 @@ from fixtures import parser_book as pb
 from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.cli import main
 from gnucash_importer.errors import BookError, Problem
+from gnucash_importer.import_write import apply_import
 from gnucash_importer.mapping import resolve_account
 from gnucash_importer.models import (
     BookAccount,
@@ -1656,3 +1657,146 @@ def test_transfer_pairing_wins_over_a_matching_rule(
     )
     guids = {split.account_guid for split in pair_txn.splits}
     assert pb.SPARE_GUID not in guids
+
+
+# --- --skip-unreconciled-accounts: import per account instead of all-or-nothing -----------
+
+
+def _seed_phantom_bills_transaction(book_path: Path) -> None:
+    """Write one extra, undetectable-as-duplicate transaction into Bills inside the window.
+
+    Simulates a book that already holds an extra entry for this account/period that the
+    export knows nothing about (the real-world case this flag targets): its amount, date and
+    narrative never match any row in `_skip_accounts_export`'s CSV, so duplicate detection
+    always classifies the CSV's own Bills rows as NEW. Because it is dated inside (not
+    before) the export window, it inflates Bills' `closing_book` without touching
+    `opening_book`, so it shows up as an *introduced* mismatch (FR-011) exactly like the
+    unrelated, pre-existing duplicate entries found in the real investigation this feature
+    followed from, rather than a mere balance-column typo the parser would reject outright.
+    """
+    accounts = load_book_accounts(book_path)
+    bills = accounts.by_guid[pb.BILLS_GUID]
+    phantom = ImportedTransaction(
+        account=bills,
+        last4=None,
+        date=date(2026, 11, 2),
+        amount=Decimal("99.00"),
+        narrative="Phantom pre-existing entry",
+        bank_category=None,
+        bank_id=None,
+        balance_after=None,
+        format_name="debit-credit-balance",
+        source_file=Path("seed.csv"),
+        source_line=1,
+    )
+    apply_import(book_path, rows=(phantom,))
+
+
+def _skip_accounts_export(tmp_path: Path) -> Path:
+    """Everyday reconciles cleanly; Bills does not, once `_seed_phantom_bills_transaction` runs.
+
+    Everyday: existing opening 100.00 (the fixture book's "Opening balance" split); one row
+    credits 50.00 with a balance column consistent with that opening (150.00), so it
+    reconciles (AGREE).
+
+    Bills: existing opening 0.00 (no prior transactions). Both rows' balances are internally
+    consistent with a 0.00 opening and the rows' own amounts (the parser rejects a file whose
+    declared balances don't follow from its own amounts), so Bills reconciles too *unless*
+    `_seed_phantom_bills_transaction` has added its extra entry first.
+    """
+    export = tmp_path / "skip-accounts.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},05/11/2026,SALARY ACME PTY,,50.00,150.00,,\n"
+        + f"{pb.BILLS_NUMBER},10/11/2026,BILL PAYMENT,10.00,,40.00,,\n"
+        + f"{pb.BILLS_NUMBER},01/11/2026,TRANSFER IN,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    return export
+
+
+def test_without_the_flag_one_mismatched_account_still_blocks_the_whole_apply(
+    book_path: Path, tmp_path: Path
+) -> None:
+    export = _skip_accounts_export(tmp_path)
+    _seed_phantom_bills_transaction(book_path)
+    before = book_path.read_bytes()
+    assert main(["import", str(export), "--book", str(book_path), "--apply"]) == 4
+    assert book_path.read_bytes() == before  # nothing written, not even Everyday's clean row
+
+
+def test_main_rejects_unknown_skip_accounts_spelling() -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["import", "x.csv", "--book", "b.gnucash", "--skip-reconciled-accounts"])
+    assert exc.value.code == 2
+
+
+def test_preview_with_the_flag_reports_the_skipped_account_and_returns_zero(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _skip_accounts_export(tmp_path)
+    _seed_phantom_bills_transaction(book_path)
+    assert (
+        main(["import", str(export), "--book", str(book_path), "--skip-unreconciled-accounts"]) == 0
+    )
+    out = capsys.readouterr().out
+    assert "Assets:Bank:Everyday: AGREE" in out
+    assert "Assets:Bank:Bills: MISMATCH" in out
+    assert "Skipping" in out
+    assert "Assets:Bank:Bills" in out.split("Skipping", 1)[1]
+
+
+def test_apply_with_the_flag_writes_only_the_reconciling_account(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = _skip_accounts_export(tmp_path)
+    _seed_phantom_bills_transaction(book_path)
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--skip-unreconciled-accounts",
+            ]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "Wrote 1 transaction(s); backup at" in out
+
+    descriptions = {t.description for t in load_existing_transactions(book_path)}
+    assert "SALARY ACME PTY" in descriptions  # Everyday's clean row was written
+    assert "TRANSFER IN" not in descriptions  # Bills' rows were skipped, not written
+    assert "BILL PAYMENT" not in descriptions
+
+
+def test_apply_with_the_flag_and_every_account_mismatched_writes_nothing_but_still_succeeds(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    export = tmp_path / "bills-only.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.BILLS_NUMBER},10/11/2026,BILL PAYMENT,10.00,,40.00,,\n"
+        + f"{pb.BILLS_NUMBER},01/11/2026,TRANSFER IN,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    _seed_phantom_bills_transaction(book_path)
+    before = book_path.read_bytes()
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--skip-unreconciled-accounts",
+            ]
+        )
+        == 0
+    )
+    assert book_path.read_bytes() == before  # every mapped account was skipped
+    assert "Wrote 0 transaction(s)" in capsys.readouterr().out

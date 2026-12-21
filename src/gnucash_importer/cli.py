@@ -122,6 +122,14 @@ def build_parser() -> argparse.ArgumentParser:
     import_command.add_argument(
         "--rules", type=Path, help="categorisation rules file (TOML); default: none configured"
     )
+    import_command.add_argument(
+        "--skip-unreconciled-accounts",
+        action="store_true",
+        help=(
+            "apply every account whose rows would reconcile, instead of blocking the whole "
+            "run on one account that would not"
+        ),
+    )
     reconcile = commands.add_parser(
         "reconcile",
         help="preview or apply reconciled-state updates",
@@ -210,7 +218,12 @@ def _run_import(
     print_transfer_preview(pairing_result, sys.stdout)
     print_categorisation_preview(outcomes, sys.stdout)
     print_reconciliation_preview(reconciliations, sys.stdout)
-    if _blocking_mismatch(reconciliations):
+    blocked = (
+        _blocking_account_guids(reconciliations) if args.skip_unreconciled_accounts else frozenset()
+    )
+    if blocked:
+        _print_skipped_accounts(reconciliations, blocked, sys.stdout)
+    elif _blocking_mismatch(reconciliations):
         print(
             f"{parser.prog}: error: the proposed import would introduce a new reconciliation "
             "mismatch (FR-011)",
@@ -223,14 +236,22 @@ def _run_import(
         r.incoming
         for r in duplicates
         if (r.incoming.source_file, r.incoming.source_line) in accepted
+        and r.incoming.account.guid not in blocked
     )
+    corrections = tuple(c for c in corrections if c.incoming.account.guid not in blocked)
+    transfer_pairs = tuple(
+        pair
+        for pair in pairing_result.pairs
+        if pair.row_a.account.guid not in blocked and pair.row_b.account.guid not in blocked
+    )
+    outcomes = tuple(outcome for outcome in outcomes if outcome.row.account.guid not in blocked)
     try:
         batch = apply_batch(
             args.book,
             tuple(args.exports),
             accepted_possible_duplicates=accepted_rows,
             corrections=corrections,
-            transfer_pairs=pairing_result.pairs,
+            transfer_pairs=transfer_pairs,
             categorisations=outcomes,
         )
     except (UsageError, DataError) as error:
@@ -239,7 +260,7 @@ def _run_import(
         post_write = _reconcile_all(result.summaries, load_existing_transactions(args.book), ())
     except DataError as error:
         return _print_run_error(parser, error)
-    if _blocking_mismatch(post_write):
+    if _blocking_account_guids(post_write) - blocked:
         print(
             f"{parser.prog}: error: post-write reconciliation mismatch; the written "
             "transactions remain in the book (FR-022)",
@@ -432,6 +453,36 @@ def _blocking_mismatch(reconciliations: Sequence[ReconciliationResult]) -> bool:
         and result.introduced_difference not in (None, Decimal("0"))
         for result in reconciliations
     )
+
+
+def _blocking_account_guids(reconciliations: Sequence[ReconciliationResult]) -> frozenset[str]:
+    """The guids of every account whose proposed rows would introduce a new mismatch.
+
+    Same condition as `_blocking_mismatch`, but naming each account rather than only
+    answering "any" of them, so `--skip-unreconciled-accounts` can exclude just these
+    accounts' rows from the write instead of blocking the whole run.
+    """
+    return frozenset(
+        result.account.guid
+        for result in reconciliations
+        if result.status is ReconciliationStatus.MISMATCH
+        and result.introduced_difference not in (None, Decimal("0"))
+    )
+
+
+def _print_skipped_accounts(
+    reconciliations: Sequence[ReconciliationResult], blocked: frozenset[str], out: TextIO
+) -> None:
+    """Name every account `--skip-unreconciled-accounts` is excluding from this run's write."""
+    print(file=out)
+    print(
+        "Skipping accounts with an unresolved reconciliation mismatch "
+        "(--skip-unreconciled-accounts): not importing their rows this run:",
+        file=out,
+    )
+    for result in reconciliations:
+        if result.account.guid in blocked:
+            print(f"  {result.account.full_name}", file=out)
 
 
 def read_exports(
