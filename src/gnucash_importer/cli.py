@@ -674,9 +674,14 @@ def _print_amount_mismatches(duplicates: Sequence[DuplicateResult], out: TextIO)
         file=out,
     )
     for result in mismatches:
+        row = result.incoming
         old = format_currency(result.matched_splits[0].amount)
-        new = format_currency(result.incoming.amount)
-        print(f"  {result.incoming.account.full_name}  old {old} -> new {new}", file=out)
+        new = format_currency(row.amount)
+        print(
+            f"  {row.account.full_name}  old {old} -> new {new}  "
+            f"({row.source_file}:{row.source_line}  {row.date.isoformat()}  {row.narrative!r})",
+            file=out,
+        )
 
 
 def _print_mismapped_accounts(
