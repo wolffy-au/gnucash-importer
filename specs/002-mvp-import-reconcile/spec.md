@@ -216,7 +216,7 @@ reconciliation. Source:
 - **FR-008**: Account numbers and account `online_id` values MUST never be displayed or logged beyond their final four digits.
 - **FR-009**: Reconciliation MUST calculate the book balance and the book-plus-new-row balance at the export's final date.
 - **FR-010**: Reconciliation MUST report opening balance, closing balance and difference per mapped account.
-- **FR-011**: A mismatch introduced by the proposed import MUST produce a non-zero exit code and block `--apply`. A mismatch that existed before the import MUST be reported separately and labeled preexisting; apply may proceed only if the proposed rows introduce no additional mismatch.
+- **FR-011**: A mismatch introduced by the proposed import MUST produce a non-zero exit code and block `--apply`. A mismatch that existed before the import MUST be reported separately and labeled preexisting; apply may proceed only if the proposed rows introduce no additional mismatch. With `--skip-unreconciled-accounts`, this block applies per account instead of to the whole run: the mismatching account's rows are named and excluded from the write, and every other account's rows are written (`contracts/cli.md`).
 - **FR-012**: A format without balance information MUST report reconciliation as unavailable rather than as a match or mismatch.
 - **FR-013**: Transactions dated after the export's final date MUST not affect reconciliation for that export.
 

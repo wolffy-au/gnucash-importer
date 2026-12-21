@@ -91,7 +91,7 @@ the [formats file contract](specs/001-bank-csv-parser/contracts/formats-file.md)
 gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
     [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
     [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...] \
-    [--allow-imbalance-adjustment] [--rules FILE]
+    [--allow-imbalance-adjustment] [--rules FILE] [--skip-unreconciled-accounts]
 ```
 
 `import` takes the same export, format and account options as `read`, then checks each row
@@ -122,8 +122,8 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   existing one. Without the flag, such a row is reported but not written, and a resulting
   reconciliation mismatch still blocks `--apply` exactly as today. With no
   `AMOUNT_MISMATCH` candidates, the flag has no effect. Every candidate is named with its
-  account, old and new amount, both in the dry-run preview and in the success line of an
-  apply that corrected one or more splits.
+  account, old and new amount, and its source file:line, date and narrative, both in the
+  dry-run preview and in the success line of an apply that corrected one or more splits.
 - Account numbers and `online_id` values are only ever shown by their last 4 digits.
 - A row whose bank id matches an `online_id` on a split in a *different* account than it was
   mapped to is printed under "Probable account mis-mappings" — a warning to check the mapping,
@@ -141,6 +141,12 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   whole run (data error), even if another rule in the same file would have matched. Every
   unpaired row's outcome, matched or not, is named in the preview; the summary reports how
   many remain uncategorised.
+- `--skip-unreconciled-accounts` changes what a reconciliation mismatch blocks: instead of
+  the whole `--apply` run being blocked when any one mapped account would introduce a new
+  mismatch (FR-011), that account's rows are named under "Skipping accounts with an
+  unresolved reconciliation mismatch" and excluded from the write; every other account's
+  rows are written as usual. Without the flag, one mismatching account still blocks the
+  entire run.
 
 Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md),
 its [opt-in split correction extension](specs/003-imbalance-adjustment/contracts/cli.md), and

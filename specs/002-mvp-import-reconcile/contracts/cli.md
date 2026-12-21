@@ -14,6 +14,7 @@ gnucash-importer import EXPORT [EXPORT ...]
   [--account FULL:ACCOUNT:NAME]
   [--apply]
   [--accept-possible-duplicate SOURCE_FILE:LINE [--accept-possible-duplicate SOURCE_FILE:LINE ...]]
+  [--skip-unreconciled-accounts]
 ```
 
 ### Behavior
@@ -22,6 +23,13 @@ gnucash-importer import EXPORT [EXPORT ...]
   no write action. Exit 0 if preview is valid. Each possible duplicate is printed with its
   source file and line so the user can identify it to `--accept-possible-duplicate`.
 - `--apply` performs a final duplicate and reconciliation check before backup and atomic write.
+- `--skip-unreconciled-accounts` changes how the FR-011 block applies when more than one
+  account is mapped in the run: instead of blocking the whole `--apply` on any one account
+  that would introduce a new mismatch, that account's rows (new rows, transfer pairs,
+  categorisations and amount-mismatch corrections alike) are named under "Skipping accounts
+  with an unresolved reconciliation mismatch" and excluded from the write; every other
+  account's rows are written normally. Without the flag, behaviour is unchanged: one
+  mismatching account still blocks the entire apply with exit code `4`.
 - `--accept-possible-duplicate SOURCE_FILE:LINE` accepts exactly one possible duplicate,
   identified by the source file and line it was reported at (FR-007, FR-015, D-006). Repeat the
   flag once per row to accept several; accepting one row never accepts another. A row not named

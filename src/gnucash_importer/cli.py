@@ -70,7 +70,7 @@ RIGHT_ALIGNED = frozenset({"Rows", "Opening", "Closing"})
 
 
 def build_parser() -> argparse.ArgumentParser:
-    """Build the argument parser: `--version` and the `read` subcommand."""
+    """Build the argument parser: `--version`, and the `read`, `import` and `reconcile` commands."""
     parser = argparse.ArgumentParser(
         prog="gnucash-importer", description="Import bank CSV exports into a GnuCash book."
     )
