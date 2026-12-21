@@ -18,7 +18,10 @@ from gnucash_importer.rules import RuleSet
 
 MIN_TOKEN_LENGTH = 3
 MIN_TOKEN_COUNT = 2  # drop a token seen only once (issue #5: ~39% of all tokens)
-_AMOUNT_LIKE = re.compile(r"^\$?-?\d+(?:[.,]\d+)?%?$")
+# Amounts ($5.00), reference numbers (#1234), dates (2026-12-21) and codes (000-111): none
+# of these recur as real evidence (issue #5's one-off book cleanup validated this pattern
+# against a real book's import-map-bayes data before it was folded in here).
+_NOISE_LIKE = re.compile(r"^[#$]?-?[\d.,/-]+%?$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +92,7 @@ def _resolve_targets(target_counts: Mapping[str, int], accounts: BookAccounts) -
 
 def _is_noise(token: str) -> bool:
     stripped = token.strip()
-    return len(stripped) < MIN_TOKEN_LENGTH or bool(_AMOUNT_LIKE.match(stripped))
+    return len(stripped) < MIN_TOKEN_LENGTH or bool(_NOISE_LIKE.match(stripped))
 
 
 def render_toml(rules: Sequence[SuggestedRule]) -> str:
