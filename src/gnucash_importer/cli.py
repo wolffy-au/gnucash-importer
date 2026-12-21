@@ -65,6 +65,10 @@ NOT_AVAILABLE = "n/a"
 NO_ACCOUNT = "-"
 NO_TRANSACTIONS = "No transactions found."
 FULL_ACCOUNT_NAME = "FULL:ACCOUNT:NAME"
+EXPORT_HELP = "CSV export"
+FORMATS_HELP = "formats file to use instead of the shipped default"
+FORMAT_NAME_HELP = "use this format; do not recognise"
+ACCOUNT_HELP = "GnuCash account for a format with no account column"
 SUMMARY_HEADINGS = ("Account", "Acct", "Rows", "From", "To", "Opening", "Closing")
 RIGHT_ALIGNED = frozenset({"Rows", "Opening", "Closing"})
 
@@ -82,45 +86,37 @@ def build_parser() -> argparse.ArgumentParser:
         description="Read bank CSV exports, check them and print a per-account summary. "
         "Nothing is written.",
     )
-    read.add_argument("exports", nargs="+", type=Path, metavar="EXPORT", help="CSV export")
+    read.add_argument("exports", nargs="+", type=Path, metavar="EXPORT", help=EXPORT_HELP)
     read.add_argument("--book", required=True, type=Path, help="GnuCash XML book (read-only)")
-    read.add_argument(
-        "--formats", type=Path, help="formats file to use instead of the shipped default"
-    )
-    read.add_argument(
-        "--format", dest="format_name", metavar="NAME", help="use this format; do not recognise"
-    )
+    read.add_argument("--formats", type=Path, help=FORMATS_HELP)
+    read.add_argument("--format", dest="format_name", metavar="NAME", help=FORMAT_NAME_HELP)
     read.add_argument(
         ACCOUNT_OPTION,
         dest="account",
         metavar=FULL_ACCOUNT_NAME,
-        help="GnuCash account for a format with no account column",
+        help=ACCOUNT_HELP,
     )
     import_command = commands.add_parser(
         "import",
         help="preview or apply new transactions",
         description="Preview duplicate and balance checks, and optionally write new transactions.",
     )
-    import_command.add_argument(
-        "exports", nargs="+", type=Path, metavar="EXPORT", help="CSV export"
-    )
+    import_command.add_argument("exports", nargs="+", type=Path, metavar="EXPORT", help=EXPORT_HELP)
     import_command.add_argument(
         "--book",
         required=True,
         type=Path,
         help="GnuCash XML book to check and, with --apply, write to",
     )
+    import_command.add_argument("--formats", type=Path, help=FORMATS_HELP)
     import_command.add_argument(
-        "--formats", type=Path, help="formats file to use instead of the shipped default"
-    )
-    import_command.add_argument(
-        "--format", dest="format_name", metavar="NAME", help="use this format; do not recognise"
+        "--format", dest="format_name", metavar="NAME", help=FORMAT_NAME_HELP
     )
     import_command.add_argument(
         ACCOUNT_OPTION,
         dest="account",
         metavar=FULL_ACCOUNT_NAME,
-        help="GnuCash account for a format with no account column",
+        help=ACCOUNT_HELP,
     )
     import_command.add_argument("--apply", action="store_true", help="write the import")
     import_command.add_argument(
@@ -151,24 +147,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="preview or apply reconciled-state updates",
         description="Preview, then optionally mark, splits this tool wrote as reconciled.",
     )
-    reconcile.add_argument("exports", nargs="+", type=Path, metavar="EXPORT", help="CSV export")
+    reconcile.add_argument("exports", nargs="+", type=Path, metavar="EXPORT", help=EXPORT_HELP)
     reconcile.add_argument(
         "--book",
         required=True,
         type=Path,
         help="GnuCash XML book to check and, with --apply, write to",
     )
-    reconcile.add_argument(
-        "--formats", type=Path, help="formats file to use instead of the shipped default"
-    )
-    reconcile.add_argument(
-        "--format", dest="format_name", metavar="NAME", help="use this format; do not recognise"
-    )
+    reconcile.add_argument("--formats", type=Path, help=FORMATS_HELP)
+    reconcile.add_argument("--format", dest="format_name", metavar="NAME", help=FORMAT_NAME_HELP)
     reconcile.add_argument(
         ACCOUNT_OPTION,
         dest="account",
         metavar=FULL_ACCOUNT_NAME,
-        help="GnuCash account for a format with no account column",
+        help=ACCOUNT_HELP,
     )
     reconcile.add_argument("--apply", action="store_true", help="mark matched imported splits")
     reconcile.add_argument(
