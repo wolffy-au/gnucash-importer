@@ -68,6 +68,52 @@ def test_bayes_data_is_read_per_account_and_token(book_path: Path) -> None:
     assert pb.BILLS_GUID not in bayes  # an account with no import-map-bayes slot at all
 
 
+def test_bayes_data_in_flat_kvp_form_is_also_read(tmp_path: Path) -> None:
+    # Newer GnuCash books ("Account GUID based bayesian with flat KVP") store
+    # import-map-bayes as flat sibling slots, not nested frames: a token may itself
+    # contain "/", so only the final "/"-separated segment (the target guid) is split off.
+    flat_guid = "00000000000000000000000000000fla"
+    slots = (
+        "  <act:slots>\n"
+        "    <slot>\n"
+        f"      <slot:key>import-map-bayes/A/B/{pb.SPARE_GUID}</slot:key>\n"
+        '      <slot:value type="integer">3</slot:value>\n'
+        "    </slot>\n"
+        "    <slot>\n"
+        f"      <slot:key>import-map-bayes/COFFEE/{pb.SPARE_GUID}</slot:key>\n"
+        '      <slot:value type="integer">7</slot:value>\n'
+        "    </slot>\n"
+        "    <slot>\n"
+        "      <slot:key>import-map-bayes/NOSLASH</slot:key>\n"
+        '      <slot:value type="integer">1</slot:value>\n'
+        "    </slot>\n"
+        "    <slot>\n"
+        f"      <slot:key>import-map-bayes/BADCOUNT/{pb.SPARE_GUID}</slot:key>\n"
+        '      <slot:value type="string">not-a-number</slot:value>\n'
+        "    </slot>\n"
+        "  </act:slots>\n"
+    )
+    flat_account = (
+        '<gnc:account version="2.0.0">\n'
+        "  <act:name>Flat Bayes</act:name>\n"
+        f'  <act:id type="guid">{flat_guid}</act:id>\n'
+        "  <act:type>BANK</act:type>\n"
+        f"{slots}"
+        f'  <act:parent type="guid">{pb.ROOT_GUID}</act:parent>\n'
+        "</gnc:account>\n"
+    )
+    path = tmp_path / "flat-bayes.gnucash"
+    path.write_text(
+        pb.book_xml().replace(pb._TRANSACTION, flat_account + pb._TRANSACTION),
+        encoding="utf-8",
+    )
+    bayes = load_bayes_data(path)
+    assert bayes[flat_guid]["A/B"] == {pb.SPARE_GUID: 3}
+    assert bayes[flat_guid]["COFFEE"] == {pb.SPARE_GUID: 7}
+    assert "NOSLASH" not in bayes[flat_guid]  # no "/" separating token from guid
+    assert "BADCOUNT" not in bayes[flat_guid]  # non-integer count
+
+
 def test_an_account_with_lots_keeps_its_own_guid(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
     assert accounts.by_guid[pb.SHARES_GUID].full_name == "Assets:Shares"

@@ -51,6 +51,7 @@ _ONLINE_ID_KEY = "online_id"
 _IMPORT_MAP_KEY = "import-map"
 _CSV_MAP_KEY = "csv-account-map"
 _BAYES_MAP_KEY = "import-map-bayes"
+_BAYES_FLAT_PREFIX = f"{_BAYES_MAP_KEY}/"
 _TRUE = "true"
 _SLOT_KEY = "slot:key"
 _SLOT_VALUE = "slot:value"
@@ -269,6 +270,8 @@ def _parse_account(element: Element) -> _RawAccount:
         elif key == _IMPORT_MAP_KEY:
             csv_map.extend(_csv_map_entries(slot))
             bayes.update(_bayes_entries(slot))
+        elif key.startswith(_BAYES_FLAT_PREFIX):
+            _merge_flat_bayes_entry(bayes, key, slot)
     return _RawAccount(
         guid=_text(element, "act:id"),
         name=_text(element, "act:name"),
@@ -328,6 +331,24 @@ def _bayes_entries(import_map: Element) -> dict[str, dict[str, int]]:
             if token and counts:
                 tokens[token] = counts
     return tokens
+
+
+def _merge_flat_bayes_entry(bayes: dict[str, dict[str, int]], key: str, slot: Element) -> None:
+    """Parse one flat-KVP bayes slot and merge it into `bayes`.
+
+    Newer GnuCash books (the "Account GUID based bayesian with flat KVP" feature) store
+    `import-map-bayes` as flat sibling slots under `<act:slots>` instead of nested frames:
+    `import-map-bayes/<token>/<target account guid>` -> `<count>`. The token comes first and
+    may itself contain `/`, so only the final `/`-separated segment (the guid) is split off.
+    """
+    remainder = key[len(_BAYES_FLAT_PREFIX) :]
+    token, separator, guid = remainder.rpartition("/")
+    if not separator or not token or not guid:
+        return
+    count_text = slot.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES).strip()
+    if not count_text.lstrip("-").isdigit():
+        return
+    bayes.setdefault(token, {})[guid] = int(count_text)
 
 
 def _text(element: Element, tag: str) -> str:
