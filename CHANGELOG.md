@@ -7,7 +7,6 @@
 
 ### Fix
 
-- merge quality-uplift's duplicate-literal fix for v0.5.0
 - **cli**: extract duplicated argparse help strings to constants
 - **cli**: document every import/reconcile option in --help
 
