@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import logging
 import time
@@ -1800,3 +1801,24 @@ def test_apply_with_the_flag_and_every_account_mismatched_writes_nothing_but_sti
     )
     assert book_path.read_bytes() == before  # every mapped account was skipped
     assert "Wrote 0 transaction(s)" in capsys.readouterr().out
+
+
+# --- -h documents every option, not just every option's name ------------------------------
+
+
+@pytest.mark.parametrize("command", ["read", "import", "reconcile"])
+def test_subcommand_help_describes_every_option(command: str) -> None:
+    """`--book`, `--formats`, `--format` and `--account` had no help text on `import` and
+
+    `reconcile` (only `read` documented them): argparse still listed the option names in
+    `-h`, but gave no indication of what any of them did.
+    """
+    subparsers = next(
+        action
+        for action in cli_module.build_parser()._actions
+        if isinstance(action, argparse._SubParsersAction)
+    )
+    for action in subparsers.choices[command]._actions:
+        if action.dest == "help":
+            continue
+        assert action.help, f"{command} -h: {action.option_strings or action.dest} has no help"
