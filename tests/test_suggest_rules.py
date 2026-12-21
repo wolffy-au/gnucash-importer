@@ -19,8 +19,8 @@ def test_only_the_clean_unambiguous_token_is_suggested(book_path: Path) -> None:
 
 
 def test_noise_and_ambiguous_tokens_are_never_suggested(book_path: Path) -> None:
-    """ONCE (seen once), AT (too short), 12.34 (amount-like) and SHARED (ambiguous) are all
-    dropped; GHOST only ever points at a deleted account."""
+    """ONCE (seen once), AT (too short), 12.34 (amount-like), 000-111 (reference-code-like)
+    and SHARED (ambiguous) are all dropped; GHOST only ever points at a deleted account."""
     accounts = load_book_accounts(book_path)
     bayes = load_bayes_data(book_path)
 

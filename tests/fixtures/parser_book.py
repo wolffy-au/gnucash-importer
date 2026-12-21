@@ -243,14 +243,16 @@ def _bayes_map(tokens: dict[str, dict[str, int]]) -> str:
 
 
 # A representative mix for suggest_rules tests: one clean, unambiguous token (COFFEE); one
-# below the minimum count (ONCE); one too short (AT); one amount-like (12.34); one ambiguous
-# across two live accounts (SHARED); one pointing only at a deleted account (GHOST).
+# below the minimum count (ONCE); one too short (AT); one amount-like (12.34); one
+# reference-code-like token that is not a plain amount (000-111); one ambiguous across two
+# live accounts (SHARED); one pointing only at a deleted account (GHOST).
 _BAYES_MAP = _bayes_map(
     {
         "COFFEE": {SPARE_GUID: 5},
         "ONCE": {SPARE_GUID: 1},
         "AT": {SPARE_GUID: 5},
         "12.34": {SPARE_GUID: 5},
+        "000-111": {SPARE_GUID: 5},
         "SHARED": {SPARE_GUID: 4, BILLS_GUID: 4},
         "GHOST": {DELETED_GUID: 5},
     }
