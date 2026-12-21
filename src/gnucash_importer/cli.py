@@ -22,8 +22,8 @@ from gnucash_importer.errors import (
     UsageError,
 )
 from gnucash_importer.import_write import (
+    ImbalanceGuids,
     apply_batch,
-    find_imbalance_guid,
     format_currency,
     mark_imported_reconciled,
 )
@@ -362,14 +362,22 @@ def _load_rule_set(path: Path | None, accounts: BookAccounts) -> RuleSet | None:
 def _categorise(
     rows: Sequence[ImportedTransaction], rule_set: RuleSet | None, book: Path
 ) -> tuple[CategorisationOutcome, ...]:
-    """Match every row against `rule_set`, or route straight to Imbalance (FR-010..FR-012)."""
+    """Match every row against `rule_set`, or route straight to Imbalance (FR-010..FR-012).
+
+    A row with no matching rule posts to its own account's currency's Imbalance account,
+    never a single book-wide guess (`ImbalanceGuids` resolves each currency at most once).
+    """
     if not rows:
         return ()
-    imbalance_guid = find_imbalance_guid(book)
+    imbalance_guids = ImbalanceGuids(book)
     outcomes = []
     for row in rows:
         matched = rule_set.match(row.narrative) if rule_set is not None else None
-        target_guid = matched.target_account.guid if matched is not None else imbalance_guid
+        target_guid = (
+            matched.target_account.guid
+            if matched is not None
+            else imbalance_guids.for_currency(row.account.commodity)
+        )
         outcomes.append(
             CategorisationOutcome(row=row, matched_rule=matched, target_account_guid=target_guid)
         )

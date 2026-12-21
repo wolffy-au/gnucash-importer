@@ -19,7 +19,12 @@ from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import iterparse
 
 from gnucash_importer.errors import BookError, Problem
-from gnucash_importer.models import BookAccount, ExistingSplit, ExistingTransaction
+from gnucash_importer.models import (
+    DEFAULT_CURRENCY,
+    BookAccount,
+    ExistingSplit,
+    ExistingTransaction,
+)
 
 GZIP_MAGIC = b"\x1f\x8b"
 
@@ -33,6 +38,7 @@ _NAMESPACES = {
     "trn": "http://www.gnucash.org/XML/trn",  # NOSONAR python:S5332
     "ts": "http://www.gnucash.org/XML/ts",  # NOSONAR python:S5332
     "split": "http://www.gnucash.org/XML/split",  # NOSONAR python:S5332
+    "cmdty": "http://www.gnucash.org/XML/cmdty",  # NOSONAR python:S5332
 }
 _ROOT_TAG = "gnc-v2"
 _ACCOUNT_TAG = f"{_GNC}account"
@@ -80,6 +86,7 @@ class _RawAccount:
     placeholder: bool
     online_id: str | None
     csv_map: tuple[tuple[str, str], ...]
+    commodity: tuple[str, str]
 
 
 def load_book_accounts(path: Path) -> BookAccounts:
@@ -250,7 +257,18 @@ def _parse_account(element: Element) -> _RawAccount:
         placeholder=placeholder,
         online_id=online_id,
         csv_map=tuple(csv_map),
+        commodity=_account_commodity(element),
     )
+
+
+def _account_commodity(element: Element) -> tuple[str, str]:
+    """The account's own `<act:commodity>` space/id, or `DEFAULT_CURRENCY` when absent."""
+    commodity = element.find("act:commodity", _NAMESPACES)
+    if commodity is None:
+        return DEFAULT_CURRENCY
+    space = commodity.findtext("cmdty:space", default="", namespaces=_NAMESPACES).strip()
+    commodity_id = commodity.findtext("cmdty:id", default="", namespaces=_NAMESPACES).strip()
+    return (space, commodity_id) if space and commodity_id else DEFAULT_CURRENCY
 
 
 def _csv_map_entries(import_map: Element) -> list[tuple[str, str]]:
@@ -281,6 +299,7 @@ def _book_accounts(raw: Mapping[str, _RawAccount]) -> dict[str, BookAccount]:
             code=account.code,
             placeholder=account.placeholder,
             online_id=account.online_id,
+            commodity=account.commodity,
         )
     return accounts
 

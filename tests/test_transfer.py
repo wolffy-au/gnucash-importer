@@ -26,6 +26,14 @@ _SAVINGS = BookAccount(
     code="000-333",
     placeholder=False,
 )
+_US_SAVINGS = BookAccount(
+    guid="g-us-savings",
+    full_name="Assets:Bank:US Savings",
+    account_type="BANK",
+    code="000-444",
+    placeholder=False,
+    commodity=("CURRENCY", "USD"),
+)
 
 
 def _row(
@@ -87,6 +95,17 @@ def test_amounts_off_by_one_cent_never_pair_no_tolerance() -> None:
 def test_same_account_rows_never_pair() -> None:
     money_out = _row(_EVERYDAY, Decimal("-50.00"), date(2026, 11, 5), line=1)
     money_in = _row(_EVERYDAY, Decimal("50.00"), date(2026, 11, 5), line=2)
+
+    result = find_transfer_pairs([money_out, money_in])
+
+    assert result.pairs == ()
+    assert result.ambiguous == ()
+
+
+def test_opposite_amounts_in_different_currencies_never_pair() -> None:
+    """A numeric coincidence across currencies is never a real transfer (same amount, not value)."""
+    money_out = _row(_EVERYDAY, Decimal("-50.00"), date(2026, 11, 5), line=1)
+    money_in = _row(_US_SAVINGS, Decimal("50.00"), date(2026, 11, 5), line=2)
 
     result = find_transfer_pairs([money_out, money_in])
 

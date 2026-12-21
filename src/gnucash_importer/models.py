@@ -6,6 +6,10 @@ from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
 
+# Fallback commodity for an account whose own <act:commodity> could not be read; matches
+# GnuCash's own default for a book with no commodity set yet.
+DEFAULT_CURRENCY: tuple[str, str] = ("CURRENCY", "AUD")
+
 
 @dataclass(frozen=True, slots=True)
 class BookAccount:
@@ -22,6 +26,7 @@ class BookAccount:
     code: str | None  # as stored, separators included
     placeholder: bool
     online_id: str | None = None
+    commodity: tuple[str, str] = DEFAULT_CURRENCY  # (cmdty:space, cmdty:id)
 
 
 @dataclass(frozen=True, slots=True)
