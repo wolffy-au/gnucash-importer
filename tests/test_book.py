@@ -12,6 +12,7 @@ from gnucash_importer.book import (
     _fraction,
     _parse_split,
     _parse_transaction,
+    load_bayes_data,
     load_book_accounts,
     load_existing_transactions,
 )
@@ -58,6 +59,13 @@ def test_account_level_online_id_is_read(book_path: Path) -> None:
 def test_each_account_s_own_commodity_is_read(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
     assert accounts.by_guid[pb.EVERYDAY_GUID].commodity == ("CURRENCY", "AUD")
+
+
+def test_bayes_data_is_read_per_account_and_token(book_path: Path) -> None:
+    bayes = load_bayes_data(book_path)
+    assert bayes[pb.EVERYDAY_GUID]["COFFEE"] == {pb.SPARE_GUID: 5}
+    assert bayes[pb.EVERYDAY_GUID]["SHARED"] == {pb.SPARE_GUID: 4, pb.BILLS_GUID: 4}
+    assert pb.BILLS_GUID not in bayes  # an account with no import-map-bayes slot at all
 
 
 def test_an_account_with_lots_keeps_its_own_guid(book_path: Path) -> None:

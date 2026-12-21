@@ -195,6 +195,41 @@ Same as `import`: `0` on a successful preview or apply, `2` on a usage or lock e
 invalid export, format or book content, `4` when the account's reconciled balance disagrees
 with the bank's closing balance.
 
+## Suggesting rules
+
+```sh
+gnucash-importer suggest-rules --book BOOK --out FILE [--rules EXISTING.toml] [--force]
+```
+
+`suggest-rules` reads the book's own GnuCash Bayesian import data — the word-to-account
+associations GnuCash's CSV/OFX/QIF importers already learn every time a transaction is
+manually categorised in GnuCash itself — and writes every clean, unambiguous word as a
+`[[rule]]` to `--out`, in the same format `import --rules` reads. No AI, no network call: it
+only reads data the book already has.
+
+```sh
+gnucash-importer suggest-rules --book ~/Documents/Home.gnucash --out rules-suggested.toml
+```
+
+- The book is never written to; `--out` is the only file this command writes.
+- Dropped as noise: amount-like and purely numeric words, words under 3 characters, a word
+  seen fewer than twice, a word pointing at an account no longer in the book, a placeholder
+  account, or an Imbalance account, and a word with more than one surviving candidate
+  account (never guessed).
+- `--rules EXISTING.toml` skips any word an existing rules file would already match, so
+  suggesting again after adopting earlier suggestions never offers a duplicate.
+- `--out` refuses to overwrite a file that already exists unless `--force` is given.
+- Like any rules file, the output is the user's own data (merchant and category names) —
+  never commit it.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Suggestions written to `--out` (even if none were found) |
+| `2` | Usage error: a bad `--book` or `--rules` path, or `--out` exists without `--force` |
+| `3` | Data error: the book, or an existing `--rules` file, is invalid |
+
 ## Development
 
 ```sh

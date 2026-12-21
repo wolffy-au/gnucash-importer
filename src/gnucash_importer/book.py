@@ -50,6 +50,7 @@ _PLACEHOLDER_KEY = "placeholder"
 _ONLINE_ID_KEY = "online_id"
 _IMPORT_MAP_KEY = "import-map"
 _CSV_MAP_KEY = "csv-account-map"
+_BAYES_MAP_KEY = "import-map-bayes"
 _TRUE = "true"
 _SLOT_KEY = "slot:key"
 _SLOT_VALUE = "slot:value"
@@ -87,6 +88,7 @@ class _RawAccount:
     online_id: str | None
     csv_map: tuple[tuple[str, str], ...]
     commodity: tuple[str, str]
+    bayes: Mapping[str, Mapping[str, int]]  # token -> target account guid -> count
 
 
 def load_book_accounts(path: Path) -> BookAccounts:
@@ -94,6 +96,25 @@ def load_book_accounts(path: Path) -> BookAccounts:
 
     The book is opened read-only. Raises BookError naming the file when it is not a GnuCash
     XML book. A path that cannot be opened is the caller's usage error (OSError propagates).
+    """
+    raw = _load_raw_accounts(path)
+    return BookAccounts(by_guid=_book_accounts(raw), csv_account_map=_csv_map(raw, path))
+
+
+def load_bayes_data(path: Path) -> dict[str, Mapping[str, Mapping[str, int]]]:
+    """Each bank account's own GnuCash Bayesian import-map-bayes data (issue #5).
+
+    GnuCash's own CSV/OFX/QIF importers store this as they go: every word of a manually
+    categorised transaction's description, counted against the account it was finally
+    posted to. Read-only, and read from the same account slots `load_book_accounts` reads;
+    returns account guid -> token -> target account guid -> count, raw and uncleaned.
+    """
+    raw = _load_raw_accounts(path)
+    return {guid: account.bayes for guid, account in raw.items() if account.bayes}
+
+
+def _load_raw_accounts(path: Path) -> dict[str, _RawAccount]:
+    """Read every account in the plain or gzip XML book at `path`, read-only.
 
     `path` is resolved first: this is a local, single-user CLI (no API, no database, no web
     UI — see AGENTS.md), so `path` is a file the invoking user already has permission to
@@ -107,12 +128,10 @@ def load_book_accounts(path: Path) -> BookAccounts:
             handle.seek(0)
             if compressed:
                 with gzip.GzipFile(fileobj=handle, mode="rb") as unzipped:
-                    raw = _read_accounts(unzipped, path)
-            else:
-                raw = _read_accounts(handle, path)
+                    return _read_accounts(unzipped, path)
+            return _read_accounts(handle, path)
     except (ParseError, DefusedXmlException, EOFError, gzip.BadGzipFile, zlib.error) as exc:
         raise _book_error(path, f"not a GnuCash XML book ({exc.__class__.__name__})") from exc
-    return BookAccounts(by_guid=_book_accounts(raw), csv_account_map=_csv_map(raw, path))
 
 
 def load_existing_transactions(path: Path) -> tuple[ExistingTransaction, ...]:
@@ -238,6 +257,7 @@ def _parse_account(element: Element) -> _RawAccount:
     placeholder = False
     online_id: str | None = None
     csv_map: list[tuple[str, str]] = []
+    bayes: dict[str, dict[str, int]] = {}
     for slot in element.iterfind("act:slots/slot", _NAMESPACES):
         key = slot.findtext(_SLOT_KEY, default="", namespaces=_NAMESPACES)
         if key == _PLACEHOLDER_KEY:
@@ -248,6 +268,7 @@ def _parse_account(element: Element) -> _RawAccount:
             online_id = value or None
         elif key == _IMPORT_MAP_KEY:
             csv_map.extend(_csv_map_entries(slot))
+            bayes.update(_bayes_entries(slot))
     return _RawAccount(
         guid=_text(element, "act:id"),
         name=_text(element, "act:name"),
@@ -258,6 +279,7 @@ def _parse_account(element: Element) -> _RawAccount:
         online_id=online_id,
         csv_map=tuple(csv_map),
         commodity=_account_commodity(element),
+        bayes=bayes,
     )
 
 
@@ -281,6 +303,31 @@ def _csv_map_entries(import_map: Element) -> list[tuple[str, str]]:
             guid = entry.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES).strip()
             entries.append((key, guid))
     return entries
+
+
+def _bayes_entries(import_map: Element) -> dict[str, dict[str, int]]:
+    """GnuCash's own learned token -> target account guid -> count, for one account.
+
+    Mirrors `_csv_map_entries`'s traversal of the same `import-map` frame, one level
+    deeper: each token is itself a frame whose entries are keyed by target account guid.
+    """
+    tokens: dict[str, dict[str, int]] = {}
+    for frame in import_map.iterfind(f"{_SLOT_VALUE}/slot", _NAMESPACES):
+        if frame.findtext(_SLOT_KEY, namespaces=_NAMESPACES) != _BAYES_MAP_KEY:
+            continue
+        for token_slot in frame.iterfind(f"{_SLOT_VALUE}/slot", _NAMESPACES):
+            token = token_slot.findtext(_SLOT_KEY, default="", namespaces=_NAMESPACES)
+            counts: dict[str, int] = {}
+            for account_slot in token_slot.iterfind(f"{_SLOT_VALUE}/slot", _NAMESPACES):
+                guid = account_slot.findtext(_SLOT_KEY, default="", namespaces=_NAMESPACES).strip()
+                count_text = account_slot.findtext(
+                    _SLOT_VALUE, default="", namespaces=_NAMESPACES
+                ).strip()
+                if guid and count_text.lstrip("-").isdigit():
+                    counts[guid] = int(count_text)
+            if token and counts:
+                tokens[token] = counts
+    return tokens
 
 
 def _text(element: Element, tag: str) -> str:
