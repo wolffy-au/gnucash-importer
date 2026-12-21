@@ -219,22 +219,42 @@ def _slot(key: str, value_type: str, value: str) -> str:
     )
 
 
-# GnuCash's Bayesian matching data also lives under import-map; the reader must ignore it.
-_BAYES_MAP = """    <slot>
-      <slot:key>import-map</slot:key>
-      <slot:value type="frame">
-        <slot>
-          <slot:key>import-map-bayes</slot:key>
-          <slot:value type="frame">
-            <slot>
-              <slot:key>COFFEE</slot:key>
-              <slot:value type="frame"/>
-            </slot>
-          </slot:value>
-        </slot>
-      </slot:value>
-    </slot>
-"""
+def _bayes_map(tokens: dict[str, dict[str, int]]) -> str:
+    """GnuCash's own Bayesian matching data (issue #5): token -> target guid -> count."""
+    token_slots = "".join(
+        f"            <slot>\n              <slot:key>{token}</slot:key>\n"
+        '              <slot:value type="frame">\n'
+        + "".join(
+            f"                <slot>\n                  <slot:key>{guid}</slot:key>\n"
+            f'                  <slot:value type="int64">{count}</slot:value>\n'
+            "                </slot>\n"
+            for guid, count in targets.items()
+        )
+        + "              </slot:value>\n            </slot>\n"
+        for token, targets in tokens.items()
+    )
+    return (
+        "    <slot>\n      <slot:key>import-map</slot:key>\n"
+        '      <slot:value type="frame">\n'
+        "        <slot>\n          <slot:key>import-map-bayes</slot:key>\n"
+        f'          <slot:value type="frame">\n{token_slots}          </slot:value>\n'
+        "        </slot>\n      </slot:value>\n    </slot>\n"
+    )
+
+
+# A representative mix for suggest_rules tests: one clean, unambiguous token (COFFEE); one
+# below the minimum count (ONCE); one too short (AT); one amount-like (12.34); one ambiguous
+# across two live accounts (SHARED); one pointing only at a deleted account (GHOST).
+_BAYES_MAP = _bayes_map(
+    {
+        "COFFEE": {SPARE_GUID: 5},
+        "ONCE": {SPARE_GUID: 1},
+        "AT": {SPARE_GUID: 5},
+        "12.34": {SPARE_GUID: 5},
+        "SHARED": {SPARE_GUID: 4, BILLS_GUID: 4},
+        "GHOST": {DELETED_GUID: 5},
+    }
+)
 
 
 def _csv_map(entries: dict[str, str]) -> str:

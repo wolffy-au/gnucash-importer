@@ -11,7 +11,12 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO
 
-from gnucash_importer.book import BookAccounts, load_book_accounts, load_existing_transactions
+from gnucash_importer.book import (
+    BookAccounts,
+    load_bayes_data,
+    load_book_accounts,
+    load_existing_transactions,
+)
 from gnucash_importer.duplicate import CROSS_ACCOUNT_BANK_ID_REASON, detect_duplicates
 from gnucash_importer.errors import (
     EXIT_OK,
@@ -54,6 +59,7 @@ from gnucash_importer.reconcile import (
     tool_imported_matches,
 )
 from gnucash_importer.rules import RuleSet, RulesFile, validate_rules
+from gnucash_importer.suggest_rules import render_toml, suggest_rules
 from gnucash_importer.summary import AccountSummary, RunResult, account_label, summarise
 from gnucash_importer.transfer import find_transfer_pairs
 
@@ -170,6 +176,25 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="SOURCE_FILE:LINE",
         help="accept one possible duplicate reported at this source file and line; repeatable",
     )
+    suggest_rules_command = commands.add_parser(
+        "suggest-rules",
+        help="suggest a --rules TOML file from the book's own GnuCash Bayesian data",
+        description="Clean the book's own GnuCash Bayesian import-map data (issue #5) and "
+        "write every unambiguous token as a categorisation rule. Writes only the --out "
+        "file; the book is never touched.",
+    )
+    suggest_rules_command.add_argument(
+        "--book", required=True, type=Path, help="GnuCash XML book (read-only)"
+    )
+    suggest_rules_command.add_argument(
+        "--out", required=True, type=Path, help="path to write the suggested rules TOML to"
+    )
+    suggest_rules_command.add_argument(
+        "--rules", type=Path, help="existing rules file; already-covered tokens are skipped"
+    )
+    suggest_rules_command.add_argument(
+        "--force", action="store_true", help="overwrite --out if it already exists"
+    )
     return parser
 
 
@@ -185,6 +210,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command is None:
         parser.print_usage(sys.stderr)
         return EXIT_USAGE
+    if args.command == "suggest-rules":
+        return _run_suggest_rules(parser, args)
     try:
         result = read_exports(
             args.exports,
@@ -357,6 +384,33 @@ def _load_rule_set(path: Path | None, accounts: BookAccounts) -> RuleSet | None:
     _check_paths([("rules file", path)])
     rules_file = RulesFile.load(path)
     return RuleSet(validate_rules(rules_file.raw_rules, accounts))
+
+
+def _run_suggest_rules(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """Suggest a --rules TOML file from the book's own GnuCash Bayesian data (issue #5).
+
+    Read-only against the book; the only file written is --out, and only once --out's
+    existence has been checked (never silently overwritten without --force).
+    """
+    try:
+        _check_paths([("book", args.book)])
+        accounts = load_book_accounts(args.book)
+        existing = _load_rule_set(args.rules, accounts)
+        if args.out.exists() and not args.force:
+            raise UsageError(f"{args.out} already exists; pass --force to overwrite it")
+        bayes = load_bayes_data(args.book)
+    except (UsageError, DataError) as error:
+        return _print_run_error(parser, error)
+    suggestions = suggest_rules(bayes, accounts, existing)
+    try:
+        args.out.write_text(render_toml(suggestions), encoding="utf-8")
+    except OSError as error:
+        return _print_run_error(parser, UsageError(f"cannot write {args.out}: {error.strerror}"))
+    if not suggestions:
+        print("No unambiguous categorisation rules could be suggested from the book's own data.")
+        return EXIT_OK
+    print(f"Wrote {len(suggestions)} suggested rule(s) to {args.out}; review before use.")
+    return EXIT_OK
 
 
 def _categorise(

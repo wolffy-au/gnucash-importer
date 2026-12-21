@@ -2040,10 +2040,92 @@ def test_skip_excludes_an_accepted_possible_duplicate_too(
     assert book_path.read_bytes() == before  # the accepted duplicate was withheld too
 
 
+# --- suggest-rules: issue #5, suggesting rules from the book's own Bayesian data ----------
+
+
+def test_suggest_rules_writes_only_the_clean_unambiguous_token(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "suggested.toml"
+    before = book_path.read_bytes()
+
+    assert main(["suggest-rules", "--book", str(book_path), "--out", str(out)]) == 0
+
+    assert book_path.read_bytes() == before  # the book is never touched
+    assert "Wrote 1 suggested rule(s)" in capsys.readouterr().out
+    text = out.read_text(encoding="utf-8")
+    assert 'pattern = "COFFEE"' in text
+    assert 'account = "Assets:Bank:Spare"' in text
+    assert "SHARED" not in text  # ambiguous between two accounts
+
+
+def test_suggest_rules_skips_tokens_an_existing_rules_file_already_covers(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "suggested.toml"
+    existing = tmp_path / "existing.toml"
+    existing.write_text(
+        '[[rule]]\npattern = "COFFEE"\naccount = "Assets:Bank:Bills"\n', encoding="utf-8"
+    )
+
+    assert (
+        main(
+            [
+                "suggest-rules",
+                "--book",
+                str(book_path),
+                "--out",
+                str(out),
+                "--rules",
+                str(existing),
+            ]
+        )
+        == 0
+    )
+
+    assert "No unambiguous categorisation rules could be suggested" in capsys.readouterr().out
+    assert out.read_text(encoding="utf-8").count("[[rule]]") == 0
+
+
+def test_suggest_rules_refuses_to_overwrite_an_existing_out_file_without_force(
+    book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "suggested.toml"
+    out.write_text("# hand-written rules, do not clobber\n", encoding="utf-8")
+
+    assert main(["suggest-rules", "--book", str(book_path), "--out", str(out)]) == 2
+
+    assert "hand-written rules" in out.read_text(encoding="utf-8")
+    assert "already exists" in capsys.readouterr().err
+
+
+def test_suggest_rules_force_overwrites_an_existing_out_file(
+    book_path: Path, tmp_path: Path
+) -> None:
+    out = tmp_path / "suggested.toml"
+    out.write_text("# stale\n", encoding="utf-8")
+
+    assert main(["suggest-rules", "--book", str(book_path), "--out", str(out), "--force"]) == 0
+
+    assert "COFFEE" in out.read_text(encoding="utf-8")
+
+
+def test_suggest_rules_book_path_that_does_not_exist_is_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "nope.gnucash"
+    out = tmp_path / "suggested.toml"
+
+    assert main(["suggest-rules", "--book", str(missing), "--out", str(out)]) == 2
+
+    assert not out.exists()
+    assert f"cannot open book {missing}" in capsys.readouterr().err
+
+
 # --- -h documents every option, not just every option's name ------------------------------
 
 
-@pytest.mark.parametrize("command", ["read", "import", "reconcile"])
+@pytest.mark.parametrize("command", ["read", "import", "reconcile", "suggest-rules"])
 def test_subcommand_help_describes_every_option(command: str) -> None:
     """`--book`, `--formats`, `--format` and `--account` had no help text on `import` and
 
