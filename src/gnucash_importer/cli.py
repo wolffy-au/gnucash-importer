@@ -268,6 +268,17 @@ def _run_import(
         if pair.row_a.account.guid not in blocked and pair.row_b.account.guid not in blocked
     )
     outcomes = tuple(outcome for outcome in outcomes if outcome.row.account.guid not in blocked)
+    # A pair with one leg in a blocked account withholds its other, clean-reconciling leg too
+    # (FR-002); that leg's own account never introduced a mismatch, so it is never in `blocked`
+    # itself, but its promised row still goes unwritten — exclude it from the post-write check
+    # below the same way, or it would be flagged as a brand new mismatch for a write that
+    # never happened.
+    dropped_pairs = tuple(pair for pair in pairing_result.pairs if pair not in transfer_pairs)
+    withheld_accounts = blocked | frozenset(
+        guid
+        for pair in dropped_pairs
+        for guid in (pair.row_a.account.guid, pair.row_b.account.guid)
+    )
     try:
         batch = apply_batch(
             args.book,
@@ -283,7 +294,7 @@ def _run_import(
         post_write = _reconcile_all(result.summaries, load_existing_transactions(args.book), ())
     except DataError as error:
         return _print_run_error(parser, error)
-    if _blocking_account_guids(post_write) - blocked:
+    if _blocking_account_guids(post_write) - withheld_accounts:
         print(
             f"{parser.prog}: error: post-write reconciliation mismatch; the written "
             "transactions remain in the book (FR-022)",
