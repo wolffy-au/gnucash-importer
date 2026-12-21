@@ -255,30 +255,48 @@ def _run_import(
         return EXIT_RECONCILIATION
     if not args.apply:
         return EXIT_OK
-    accepted_rows = tuple(
+    accepted_rows_all = tuple(
         r.incoming
         for r in duplicates
         if (r.incoming.source_file, r.incoming.source_line) in accepted
-        and r.incoming.account.guid not in blocked
     )
-    corrections = tuple(c for c in corrections if c.incoming.account.guid not in blocked)
+    accepted_rows = tuple(r for r in accepted_rows_all if r.account.guid not in blocked)
+    corrections_all = corrections
+    corrections = tuple(c for c in corrections_all if c.incoming.account.guid not in blocked)
     transfer_pairs = tuple(
         pair
         for pair in pairing_result.pairs
         if pair.row_a.account.guid not in blocked and pair.row_b.account.guid not in blocked
     )
-    outcomes = tuple(outcome for outcome in outcomes if outcome.row.account.guid not in blocked)
-    # A pair with one leg in a blocked account withholds its other, clean-reconciling leg too
-    # (FR-002); that leg's own account never introduced a mismatch, so it is never in `blocked`
-    # itself, but its promised row still goes unwritten — exclude it from the post-write check
-    # below the same way, or it would be flagged as a brand new mismatch for a write that
-    # never happened.
-    dropped_pairs = tuple(pair for pair in pairing_result.pairs if pair not in transfer_pairs)
-    withheld_accounts = blocked | frozenset(
-        guid
-        for pair in dropped_pairs
-        for guid in (pair.row_a.account.guid, pair.row_b.account.guid)
+    outcomes_all = outcomes
+    outcomes = tuple(outcome for outcome in outcomes_all if outcome.row.account.guid not in blocked)
+    # Every row withheld this run (a blocked account's own rows, per FR-002, or — since a pair
+    # is withheld whenever *either* leg is blocked — the clean leg of a pair whose own account
+    # never introduced a mismatch) still has to be accounted for below: the post-write check
+    # must expect each account to be short by exactly the rows it withheld, not simply skip
+    # checking that account outright, or a genuinely new mismatch from something else the same
+    # account *did* write this run (an unrelated accepted duplicate or categorised row) would
+    # go undetected.
+    withheld_rows = (
+        tuple(r for r in accepted_rows_all if r.account.guid in blocked)
+        + _correction_deltas(
+            tuple(c for c in corrections_all if c.incoming.account.guid in blocked),
+            existing,
+            result.summaries,
+        )
+        + tuple(
+            row
+            for pair in pairing_result.pairs
+            if pair not in transfer_pairs
+            for row in (pair.row_a, pair.row_b)
+        )
+        + tuple(outcome.row for outcome in outcomes_all if outcome.row.account.guid in blocked)
     )
+    withheld_amount: dict[str, Decimal] = {}
+    for row in withheld_rows:
+        withheld_amount[row.account.guid] = (
+            withheld_amount.get(row.account.guid, Decimal("0")) + row.amount
+        )
     try:
         batch = apply_batch(
             args.book,
@@ -294,13 +312,28 @@ def _run_import(
         post_write = _reconcile_all(result.summaries, load_existing_transactions(args.book), ())
     except DataError as error:
         return _print_run_error(parser, error)
-    if _blocking_account_guids(post_write) - withheld_accounts:
-        print(
-            f"{parser.prog}: error: post-write reconciliation mismatch; the written "
-            "transactions remain in the book (FR-022)",
-            file=sys.stderr,
-        )
-        return EXIT_RECONCILIATION
+    preview_introduced = {r.account.guid: r.introduced_difference for r in reconciliations}
+    for post_result in post_write:
+        # AGREE and UNAVAILABLE are never a problem regardless of `introduced_difference`'s
+        # sign: a transfer pair's two legs can land on different dates, so a now-written
+        # split can fall before one leg's own narrower per-account window and read back as
+        # `preexisting_difference` even though the account still agrees overall (D-003's
+        # opening/closing split is account-local, not pair-aware).
+        if post_result.status is not ReconciliationStatus.MISMATCH:
+            continue
+        if post_result.introduced_difference is None:
+            continue
+        guid = post_result.account.guid
+        preview_value = preview_introduced.get(guid)
+        baseline = preview_value if preview_value is not None else Decimal("0")
+        expected = baseline - withheld_amount.get(guid, Decimal("0"))
+        if post_result.introduced_difference != expected:
+            print(
+                f"{parser.prog}: error: post-write reconciliation mismatch; the written "
+                "transactions remain in the book (FR-022)",
+                file=sys.stderr,
+            )
+            return EXIT_RECONCILIATION
     total_written = len(batch.transactions) + len(batch.transfer_pairs) + len(batch.categorisations)
     print(f"Wrote {total_written} transaction(s); backup at {batch.backup_path}")
     _print_corrections(batch.corrections, sys.stdout)

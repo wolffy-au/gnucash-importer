@@ -1935,6 +1935,73 @@ def test_skip_excludes_a_transfer_pair_spanning_a_skipped_and_a_clean_account(
     assert book_path.read_bytes() == before  # the pair's clean Everyday leg is withheld too
 
 
+def test_skip_detects_a_genuine_new_mismatch_in_an_account_that_also_withheld_a_pair_leg(
+    book_path: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The post-write check is account-aware, not account-blind: withholding one leg of a
+
+    transfer pair for Everyday must not excuse a genuinely new, unrelated mismatch from
+    something else Everyday wrote this run (an uncorrupted run here would pass; the
+    monkeypatch simulates the one thing this check exists to catch — a write going wrong)."""
+    export = tmp_path / "skip-pair-plus-unrelated.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},05/11/2026,Unrelated Purchase,20.00,,30.00,,\n"
+        + f"{pb.EVERYDAY_NUMBER},02/11/2026,Transfer to Bills,50.00,,50.00,,\n"
+        + f"{pb.BILLS_NUMBER},10/11/2026,BILL PAYMENT,10.00,,40.00,,\n"
+        + f"{pb.BILLS_NUMBER},01/11/2026,TRANSFER IN,,50.00,50.00,,\n",
+        encoding="utf-8",
+    )
+    _seed_phantom_bills_transaction(book_path)
+
+    real_reconcile_all = cli_module._reconcile_all
+    reconcile_calls = 0
+
+    def corrupt_everyday_after_write(
+        summaries: Sequence[AccountSummary],
+        existing: Sequence[ExistingTransaction],
+        to_write: Sequence[ImportedTransaction],
+    ) -> list[ReconciliationResult]:
+        nonlocal reconcile_calls
+        reconcile_calls += 1
+        results = real_reconcile_all(summaries, existing, to_write)
+        if reconcile_calls == 1:
+            return results
+        return [
+            replace(
+                result,
+                status=ReconciliationStatus.MISMATCH,
+                difference=(result.difference or Decimal("0")) + Decimal("1.00"),
+                introduced_difference=(result.introduced_difference or Decimal("0"))
+                + Decimal("1.00"),
+            )
+            if result.account.full_name == "Assets:Bank:Everyday"
+            else result
+            for result in results
+        ]
+
+    monkeypatch.setattr(cli_module, "_reconcile_all", corrupt_everyday_after_write)
+
+    assert (
+        main(
+            [
+                "import",
+                str(export),
+                "--book",
+                str(book_path),
+                "--apply",
+                "--skip-unreconciled-accounts",
+            ]
+        )
+        == 4
+    )
+    err = capsys.readouterr().err
+    assert "post-write reconciliation mismatch" in err
+
+
 def test_skip_excludes_an_accepted_possible_duplicate_too(
     book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
