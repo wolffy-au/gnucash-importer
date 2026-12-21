@@ -262,7 +262,9 @@ def _run_import(
     )
     accepted_rows = tuple(r for r in accepted_rows_all if r.account.guid not in blocked)
     corrections_all = corrections
-    corrections = tuple(c for c in corrections_all if c.incoming.account.guid not in blocked)
+    corrections_to_apply = tuple(
+        c for c in corrections_all if c.incoming.account.guid not in blocked
+    )
     transfer_pairs = tuple(
         pair
         for pair in pairing_result.pairs
@@ -302,7 +304,7 @@ def _run_import(
             args.book,
             tuple(args.exports),
             accepted_possible_duplicates=accepted_rows,
-            corrections=corrections,
+            corrections=corrections_to_apply,
             transfer_pairs=transfer_pairs,
             categorisations=outcomes,
         )
