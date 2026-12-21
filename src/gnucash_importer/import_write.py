@@ -11,13 +11,14 @@ from decimal import Decimal
 from math import gcd
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from xml.etree.ElementTree import ParseError
+from xml.etree.ElementTree import Element, ParseError
 
 from defusedxml import DefusedXmlException
 from defusedxml.ElementTree import iterparse
 
 from gnucash_importer.errors import UsageError
 from gnucash_importer.models import (
+    DEFAULT_CURRENCY,
     CategorisationOutcome,
     DuplicateResult,
     ImportBatch,
@@ -26,12 +27,14 @@ from gnucash_importer.models import (
 )
 
 GZIP_MAGIC = b"\x1f\x8b"
-DEFAULT_CURRENCY = ("CURRENCY", "AUD")
 _GNC_ACCOUNT = "{http://www.gnucash.org/XML/gnc}account"
 _GNC_TRANSACTION = "{http://www.gnucash.org/XML/gnc}transaction"
 _GNC_TEMPLATE_TRANSACTIONS = "{http://www.gnucash.org/XML/gnc}template-transactions"
 _ACT_NAME = "{http://www.gnucash.org/XML/act}name"
 _ACT_ID = "{http://www.gnucash.org/XML/act}id"
+_ACT_COMMODITY = "{http://www.gnucash.org/XML/act}commodity"
+_CMDTY_SPACE = "{http://www.gnucash.org/XML/cmdty}space"
+_CMDTY_ID = "{http://www.gnucash.org/XML/cmdty}id"
 
 
 def _guid() -> str:
@@ -96,8 +99,14 @@ def atomic_replace(path: Path, data: bytes) -> None:
             temp.unlink()
 
 
-def find_imbalance_guid(path: Path) -> str:
-    """Find an existing Imbalance account GUID; create a placeholder value is not supported."""
+def find_imbalance_guid(path: Path, currency: tuple[str, str]) -> str:
+    """Find the book's Imbalance account for `currency`, GnuCash's own per-currency split.
+
+    GnuCash creates one `Imbalance-<CODE>` account per commodity it ever balances a
+    transaction in; posting a row to the wrong one would silently record it in the wrong
+    currency, so the match is on the Imbalance account's own `<act:commodity>`, never on
+    name alone.
+    """
     data = _read_xml(path)
     stop_tags = {_GNC_TRANSACTION, _GNC_TEMPLATE_TRANSACTIONS}
     try:
@@ -109,12 +118,38 @@ def find_imbalance_guid(path: Path) -> str:
             if element.tag == _GNC_ACCOUNT:
                 name = element.findtext(_ACT_NAME, default="")
                 guid = str(element.findtext(_ACT_ID, default="")).strip()
-                if name.startswith("Imbalance") and guid:
+                is_match = name.startswith("Imbalance") and _element_commodity(element) == currency
+                if is_match and guid:
                     return guid
                 element.clear()
     except (ParseError, DefusedXmlException) as error:
         raise UsageError("not a GnuCash XML book") from error
-    raise UsageError("no GnuCash Imbalance account found; create an Imbalance account first")
+    raise UsageError(
+        f"no Imbalance account for currency {currency[1]} found; open the book in GnuCash "
+        f"and post one transaction in {currency[1]} so it creates Imbalance-{currency[1]}"
+    )
+
+
+def _element_commodity(element: Element) -> tuple[str, str]:
+    commodity = element.find(_ACT_COMMODITY)
+    if commodity is None:
+        return DEFAULT_CURRENCY
+    space = (commodity.findtext(_CMDTY_SPACE, default="") or "").strip()
+    commodity_id = (commodity.findtext(_CMDTY_ID, default="") or "").strip()
+    return (space, commodity_id) if space and commodity_id else DEFAULT_CURRENCY
+
+
+class ImbalanceGuids:
+    """Caches each currency's Imbalance account GUID, looked up at most once per currency."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._cache: dict[tuple[str, str], str] = {}
+
+    def for_currency(self, currency: tuple[str, str]) -> str:
+        if currency not in self._cache:
+            self._cache[currency] = find_imbalance_guid(self._path, currency)
+        return self._cache[currency]
 
 
 def _read_xml(path: Path) -> str:
@@ -123,23 +158,6 @@ def _read_xml(path: Path) -> str:
     if raw.startswith(GZIP_MAGIC):
         return gzip.decompress(raw).decode("utf-8")
     return raw.decode("utf-8")
-
-
-def _book_currency(xml: str) -> tuple[str, str]:
-    """The space and id of the first transaction currency found in the book.
-
-    Every transaction carries its own `<trn:currency>`; reusing the first one found is a
-    reasonable default for a single-currency book. Falls back to AUD only when the book has
-    no transaction yet to read a currency from (research.md: "Follow-up risk, not yet closed"
-    for a true multi-currency book, where no single currency is necessarily right).
-    """
-    match = re.search(
-        r"<trn:currency>\s*<cmdty:space>([^<]+)</cmdty:space>\s*<cmdty:id>([^<]+)</cmdty:id>",
-        xml,
-    )
-    if match is None:
-        return DEFAULT_CURRENCY
-    return match.group(1), match.group(2)
 
 
 def _transfer_split_xml(split_guid: str, amount: str, row: ImportedTransaction) -> str:
@@ -311,9 +329,13 @@ def format_currency(value: Decimal) -> str:
 
 
 def _apply_corrections(
-    xml: str, corrections: tuple[DuplicateResult, ...], imbalance_guid: str
+    xml: str, corrections: tuple[DuplicateResult, ...], imbalance_guids: ImbalanceGuids
 ) -> str:
-    """Correct every `AMOUNT_MISMATCH` split and add its review-flagged Imbalance split."""
+    """Correct every `AMOUNT_MISMATCH` split and add its review-flagged Imbalance split.
+
+    The inserted rebalancing split is always in the corrected account's own currency
+    (`correction.incoming.account.commodity`), never a book-wide guess.
+    """
     for correction in corrections:
         old_amount = correction.matched_splits[0].amount
         new_amount = correction.incoming.amount
@@ -322,6 +344,7 @@ def _apply_corrections(
             "Import adjustment - needs review: corrected from "
             f"{format_currency(old_amount)} to {format_currency(new_amount)}"
         )
+        imbalance_guid = imbalance_guids.for_currency(correction.incoming.account.commodity)
         xml = _correct_split_amount(xml, correction.matched_splits[0].guid, new_amount)
         xml = _insert_imbalance_split(
             xml,
@@ -347,11 +370,11 @@ def correct_amount_mismatches(
         raise UsageError("GnuCash has the book open or locked; close it before --apply")
     if not corrections:
         return path, path.read_bytes()  # NOSONAR python:S7632
-    imbalance_guid = find_imbalance_guid(path)
+    imbalance_guids = ImbalanceGuids(path)
     raw = path.read_bytes()  # NOSONAR python:S7632
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
-    xml = _apply_corrections(xml, corrections, imbalance_guid)
+    xml = _apply_corrections(xml, corrections, imbalance_guids)
     data = gzip.compress(xml.encode("utf-8")) if compressed else xml.encode("utf-8")
     backup = backup_book(path)
     atomic_replace(path, data)
@@ -369,30 +392,39 @@ def apply_import(
 
     `rows` always posts to Imbalance, unchanged since before this feature; `transfer_pairs`
     writes two real-account splits each (research.md D-005); `categorisations` posts to each
-    outcome's resolved account (its rule's, or Imbalance when none matched). All kinds of
-    write share one backup + atomic replace (FR-008, research.md D-003): a failed run never
-    leaves the book partially written.
+    outcome's resolved account (its rule's, or Imbalance when none matched). Every
+    transaction is written in its own row's account's currency, and any Imbalance split
+    used is that same currency's own Imbalance account, never a single book-wide guess. All
+    kinds of write share one backup + atomic replace (FR-008, research.md D-003): a failed
+    run never leaves the book partially written.
     """
     path = path.resolve()
     if is_gnucash_locked(path):
         raise UsageError("GnuCash has the book open or locked; close it before --apply")
     if not any((rows, corrections, transfer_pairs, categorisations)):
         return path, path.read_bytes()  # NOSONAR python:S7632
-    imbalance_guid = find_imbalance_guid(path)
+    imbalance_guids = ImbalanceGuids(path)
     raw = path.read_bytes()  # NOSONAR python:S7632
     compressed = raw.startswith(GZIP_MAGIC)
     xml = gzip.decompress(raw).decode("utf-8") if compressed else raw.decode("utf-8")
     if corrections:
-        xml = _apply_corrections(xml, corrections, imbalance_guid)
+        xml = _apply_corrections(xml, corrections, imbalance_guids)
     new_transaction_count = len(rows) + len(transfer_pairs) + len(categorisations)
     if new_transaction_count:
-        currency = _book_currency(xml)
-        insertion = "".join(_transaction_xml(row, imbalance_guid, currency) for row in rows)
-        insertion += "".join(
-            _transfer_transaction_xml(pair.row_a, pair.row_b, currency) for pair in transfer_pairs
+        insertion = "".join(
+            _transaction_xml(
+                row, imbalance_guids.for_currency(row.account.commodity), row.account.commodity
+            )
+            for row in rows
         )
         insertion += "".join(
-            _transaction_xml(outcome.row, outcome.target_account_guid, currency)
+            _transfer_transaction_xml(pair.row_a, pair.row_b, pair.row_a.account.commodity)
+            for pair in transfer_pairs
+        )
+        insertion += "".join(
+            _transaction_xml(
+                outcome.row, outcome.target_account_guid, outcome.row.account.commodity
+            )
             for outcome in categorisations
         )
         template = xml.find("<gnc:template-transactions>")

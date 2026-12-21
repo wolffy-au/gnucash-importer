@@ -17,8 +17,6 @@ from gnucash_importer.book import load_book_accounts, load_existing_transactions
 from gnucash_importer.duplicate import detect_duplicates
 from gnucash_importer.errors import UsageError
 from gnucash_importer.import_write import (
-    DEFAULT_CURRENCY,
-    _book_currency,
     _fraction,
     apply_batch,
     apply_import,
@@ -28,6 +26,7 @@ from gnucash_importer.import_write import (
     mark_imported_reconciled,
 )
 from gnucash_importer.models import (
+    DEFAULT_CURRENCY,
     BookAccount,
     CategorisationOutcome,
     DuplicateClassification,
@@ -367,8 +366,8 @@ def test_find_imbalance_guid_missing_account_raises_usage_error(tmp_path: Path) 
     path = tmp_path / "no-imbalance.gnucash"
     path.write_text(text, encoding="utf-8")
 
-    with pytest.raises(UsageError, match="no GnuCash Imbalance account found"):
-        find_imbalance_guid(path)
+    with pytest.raises(UsageError, match="no Imbalance account for currency AUD found"):
+        find_imbalance_guid(path, DEFAULT_CURRENCY)
 
 
 def test_find_imbalance_guid_uses_xml_namespaces_not_prefix_patterns(tmp_path: Path) -> None:
@@ -382,11 +381,34 @@ def test_find_imbalance_guid_uses_xml_namespaces_not_prefix_patterns(tmp_path: P
         encoding="utf-8",
     )
 
-    assert find_imbalance_guid(path) == "imbalance-guid"
+    assert find_imbalance_guid(path, DEFAULT_CURRENCY) == "imbalance-guid"
 
 
-def test_book_currency_falls_back_when_no_transactions_exist() -> None:
-    assert _book_currency("<gnc-v2><gnc:book/></gnc-v2>") == DEFAULT_CURRENCY
+def test_find_imbalance_guid_ignores_an_imbalance_account_in_the_wrong_currency(
+    tmp_path: Path,
+) -> None:
+    """Regression for the Imbalance-USD bug: name alone must never decide the match."""
+    path = tmp_path / "multi-currency.gnucash"
+    path.write_text(
+        '<gnc-v2 xmlns:gnc="http://www.gnucash.org/XML/gnc" '
+        'xmlns:act="http://www.gnucash.org/XML/act" '
+        'xmlns:cmdty="http://www.gnucash.org/XML/cmdty">'
+        "<gnc:account><act:name>Imbalance-USD</act:name>"
+        '<act:id type="guid">usd-imbalance-guid</act:id>'
+        "<act:commodity><cmdty:space>CURRENCY</cmdty:space>"
+        "<cmdty:id>USD</cmdty:id></act:commodity></gnc:account>"
+        "<gnc:account><act:name>Imbalance-AUD</act:name>"
+        '<act:id type="guid">aud-imbalance-guid</act:id>'
+        "<act:commodity><cmdty:space>CURRENCY</cmdty:space>"
+        "<cmdty:id>AUD</cmdty:id></act:commodity></gnc:account>"
+        "</gnc-v2>",
+        encoding="utf-8",
+    )
+
+    assert find_imbalance_guid(path, ("CURRENCY", "USD")) == "usd-imbalance-guid"
+    assert find_imbalance_guid(path, DEFAULT_CURRENCY) == "aud-imbalance-guid"
+    with pytest.raises(UsageError, match="no Imbalance account for currency EUR found"):
+        find_imbalance_guid(path, ("CURRENCY", "EUR"))
 
 
 def test_apply_import_refuses_non_gnucash_text_and_leaves_it_untouched(

@@ -55,6 +55,11 @@ def test_account_level_online_id_is_read(book_path: Path) -> None:
     assert accounts.by_guid[pb.EVERYDAY_GUID].online_id is None
 
 
+def test_each_account_s_own_commodity_is_read(book_path: Path) -> None:
+    accounts = load_book_accounts(book_path)
+    assert accounts.by_guid[pb.EVERYDAY_GUID].commodity == ("CURRENCY", "AUD")
+
+
 def test_an_account_with_lots_keeps_its_own_guid(book_path: Path) -> None:
     accounts = load_book_accounts(book_path)
     assert accounts.by_guid[pb.SHARES_GUID].full_name == "Assets:Shares"
@@ -175,6 +180,23 @@ def test_a_parent_cycle_does_not_loop_forever(tmp_path: Path) -> None:
         pb.book_xml().replace(pb._TRANSACTION, cyclic + pb._TRANSACTION), encoding="utf-8"
     )
     assert load_book_accounts(path).by_guid[loop_guid].full_name == "Loop"
+
+
+def test_an_account_with_no_commodity_falls_back_to_default_currency(tmp_path: Path) -> None:
+    no_commodity_guid = "00000000000000000000000000000ffe"
+    no_commodity = (
+        '<gnc:account version="2.0.0">\n'
+        "  <act:name>No Commodity</act:name>\n"
+        f'  <act:id type="guid">{no_commodity_guid}</act:id>\n'
+        "  <act:type>ASSET</act:type>\n"
+        f'  <act:parent type="guid">{pb.ROOT_GUID}</act:parent>\n'
+        "</gnc:account>\n"
+    )
+    path = tmp_path / "no-commodity.gnucash"
+    path.write_text(
+        pb.book_xml().replace(pb._TRANSACTION, no_commodity + pb._TRANSACTION), encoding="utf-8"
+    )
+    assert load_book_accounts(path).by_guid[no_commodity_guid].commodity == ("CURRENCY", "AUD")
 
 
 def test_fraction_accepts_bare_integer_split_value() -> None:

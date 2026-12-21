@@ -17,6 +17,7 @@ def _is_candidate(row: ImportedTransaction, other: ImportedTransaction) -> bool:
     return (
         row.amount == -other.amount
         and row.account.guid != other.account.guid
+        and row.account.commodity == other.account.commodity
         and abs((row.date - other.date).days) <= PAIRING_WINDOW_DAYS
     )
 
