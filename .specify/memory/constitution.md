@@ -84,6 +84,16 @@ real cause stays found, not merely hidden. A mismatch with no reliably identifie
 blocks `--apply` exactly as without the flag: the exception never invents a number against an
 unexplained difference.
 
+A second, structurally different opt-in exception narrows the block's scope instead of
+resolving the mismatch: with a separate per-run flag (e.g. `--skip-unreconciled-accounts`),
+the block applies per account rather than to the whole run — an account whose proposed rows
+would introduce a new mismatch is named in the output and its rows withheld from the write
+this run, while every other mapped account's rows are written normally. This never modifies
+any existing transaction or split, and never hides or resolves the mismatch it withholds from:
+that account is still reported as mismatched, exactly as without the flag, until it is fixed
+by hand or explained. Without this flag, one mismatching account still blocks every account's
+rows in the run, exactly as the default above.
+
 ### VIII. Data Longevity and Interoperability (Preserving Financial History)
 
 The `.gnucash` book is the user's long-lived record and the tool is a guest in it. Everything
@@ -120,4 +130,4 @@ AI is needed less over time.
 - **Versioning**: semantic versioning of this document.
 - **Compliance**: deviations are justified in the relevant `plan.md` complexity tracking.
 
-**Version**: 1.2.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-19
+**Version**: 1.3.0 | **Ratified**: 2026-12-19 | **Last Amended**: 2026-12-21

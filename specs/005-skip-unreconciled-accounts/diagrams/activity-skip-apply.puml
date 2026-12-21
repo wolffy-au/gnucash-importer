@@ -1,0 +1,29 @@
+@startuml activity-skip-apply
+title Apply with --skip-unreconciled-accounts (FR-001..FR-004)
+start
+:Reconcile every mapped account\nagainst this run's proposed rows\n(002 FR-009..FR-011, 003 FR-002/FR-011);
+if (Any account would introduce\na new mismatch?) then (no)
+  :Proceed exactly as today\n(spec 002); <<#palegreen>>
+  stop
+else (yes)
+  if (--skip-unreconciled-accounts\ngiven?) then (no)
+    :Refuse apply (no bytes changed),\nsame as spec 002 FR-011\n/ spec 003 FR-002; <<#pink>>
+    stop
+  else (yes)
+    :Name every mismatching account\nin the preview (FR-004);
+    partition "Filter this run's write (FR-002, FR-003)" {
+      :Exclude each mismatching\naccount's new rows, transfer\npairs, categorisations and\nany --allow-imbalance-adjustment\ncorrections;
+      :Keep every other account's\nrows unchanged;
+    }
+    :Back up the book;
+    :Write the filtered set;
+    :Re-check post-write reconciliation,\nexcluding accounts already\nskipped (003 FR-011);
+    if (Any non-skipped account\nstill mismatched?) then (yes)
+      :Leave every write made\nin place; report failure; <<#pink>>
+    else (no)
+      :Report success: transactions\nwritten, plus every skipped\naccount named again (FR-004); <<#palegreen>>
+    endif
+    stop
+  endif
+endif
+@enduml

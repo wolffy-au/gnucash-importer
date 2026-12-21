@@ -19,6 +19,7 @@ instead of writing a redundant new transaction or refusing to write at all."
 | Constitution v1.2.0 amendment | Adds the opt-in split-correction exception to Principle VI (Non-Destructive Changes), with Principle VII (Financial Data Accuracy) pointing at it; this spec implements it. |
 | `specs/002-mvp-import-reconcile` FR-002..FR-007 (`duplicate.py`) | The matching tiers this feature adds one new tier to, without changing the existing ones. |
 | `specs/002-mvp-import-reconcile` FR-011 | The default-blocking behaviour this feature's opt-in path resolves a specific, identified cause of, without changing the default. |
+| `specs/005-skip-unreconciled-accounts` | A later, structurally different opt-in exception to the same FR-011 block: per-account exclusion from the write instead of per-split correction. FR-002 and FR-011 above cross-reference it. |
 
 ## Clarifications
 
@@ -226,7 +227,10 @@ defined it — no new timing concern. Source:
 - **FR-002**: Without `--allow-imbalance-adjustment`, an `AMOUNT_MISMATCH` row MUST never be
   written; `--apply` without the flag MUST behave exactly as `specs/002-mvp-import-reconcile`
   FR-011 — any resulting account-level reconciliation mismatch blocks `--apply` with no change
-  to the book. The row is still reported per FR-009 regardless of the flag.
+  to the book, unless `specs/005-skip-unreconciled-accounts`'s `--skip-unreconciled-accounts`
+  is also given, in which case that account's rows (including any correction this flag would
+  otherwise make) are excluded from the write instead of blocking the whole run, per that
+  spec's own FR-001. The row is still reported per FR-009 regardless of either flag.
 - **FR-003**: With `--allow-imbalance-adjustment`, `--apply` MUST resolve every
   `AMOUNT_MISMATCH` row from the run, with no further per-row naming.
 - **FR-004**: Resolving one `AMOUNT_MISMATCH` row MUST: (a) correct the matched existing
@@ -245,15 +249,19 @@ defined it — no new timing concern. Source:
   replacement is atomic, no other existing transaction or split is touched, and a failed run
   leaves the book untouched.
 - **FR-009**: The dry-run preview MUST report every `AMOUNT_MISMATCH` candidate — account, old
-  amount and new amount — before the user decides whether to add
-  `--apply --allow-imbalance-adjustment`.
+  amount, new amount, source file and line, date and narrative — before the user decides
+  whether to add `--apply --allow-imbalance-adjustment`.
 - **FR-010**: A successful apply that corrected one or more splits MUST name, in its final
   summary output, every corrected account with its old and new amount, in addition to the
   normal count of transactions written.
 - **FR-011**: Post-write reconciliation (checked again after writing, per `specs/
   002-mvp-import-reconcile` D-005) MUST run exactly as it does today, now reflecting any
   corrected splits; a mismatch still found at that point is reported as a failed run, with
-  every write made in the run — new transactions and corrections alike — left in place.
+  every write made in the run — new transactions and corrections alike — left in place. When
+  `specs/005-skip-unreconciled-accounts`'s `--skip-unreconciled-accounts` is given, an account
+  already excluded from this run's write MUST NOT be re-checked here: its mismatch was never
+  something this run attempted to resolve, so it cannot fail a post-write check it was
+  deliberately kept out of.
 - **FR-012**: `--allow-imbalance-adjustment` MUST have no observable effect on a run with no
   `AMOUNT_MISMATCH` candidates.
 

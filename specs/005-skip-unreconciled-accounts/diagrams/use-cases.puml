@@ -1,0 +1,37 @@
+@startuml use-cases
+title Per-account skip on apply - use cases (FR-001..FR-004)
+left to right direction
+actor "User" as user
+database "GnuCash book\n(transactions, splits)" as book
+rectangle "gnucash-importer" {
+  usecase "Preview import\n(default)" as UCpreview
+  usecase "Apply accepted\nnew rows" as UCapply
+  usecase "Reconcile each mapped\naccount (FR-011 of 002)" as UCreconcile
+  usecase "Refuse unsafe apply\n(any account mismatched)" as UCrefuse
+  usecase "Skip unreconciled\naccounts instead of\nrefusing\n(--skip-unreconciled-accounts,\nFR-001, FR-002)" as UCskip
+  usecase "Write every other\naccount's rows normally\n(FR-003)" as UCwriteclean
+  usecase "Name every skipped\naccount in preview and\napply output (FR-004)" as UCreport
+}
+
+user --> UCpreview
+user --> UCapply
+user --> UCskip
+UCpreview ..> UCreconcile : <<include>>
+UCapply ..> UCreconcile : <<include>>
+UCapply .> UCrefuse : <<extend>>\n[any account mismatched,\nflag not given]
+UCapply .> UCskip : <<extend>>\n[any account mismatched,\nflag given]
+UCskip ..> UCwriteclean : <<include>>
+UCskip ..> UCreport : <<include>>
+UCwriteclean --> book : writes only the\nreconciling accounts'\nrows
+note right of UCskip
+  Never resolves or hides a
+  skipped account's mismatch:
+  it is reported exactly as
+  without the flag, just not
+  blocked on (FR-004).
+  Structurally different from
+  specs/003's split-correction:
+  this excludes rows, it never
+  rewrites an existing split.
+end note
+@enduml

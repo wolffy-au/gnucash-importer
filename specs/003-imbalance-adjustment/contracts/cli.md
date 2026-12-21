@@ -38,7 +38,8 @@ gnucash-importer import EXPORT [EXPORT ...]
 
 - The dry-run preview's classification counts (per `print_duplicate_preview`) now include an
   `AMOUNT_MISMATCH` line; a new section beneath it names each candidate's account, old amount
-  and new amount, the same way possible duplicates are already listed (FR-009).
+  and new amount, followed by its source file:line, date and narrative in parentheses, the
+  same way possible duplicates are already listed (FR-009).
 - A successful apply's final line (today: `Wrote N transaction(s); backup at PATH`) is followed
   by one line per corrected split naming the account, old amount and new amount, whenever one
   or more corrections were made (FR-010).

@@ -1,0 +1,17 @@
+@startuml state-account-outcome
+title One mapped account's outcome this run (FR-001..FR-004)
+[*] --> Reconciling
+Reconciling --> Agrees : no new mismatch
+Reconciling --> Mismatched : proposed rows would\nintroduce a new mismatch
+
+Agrees --> Written : rows written normally
+
+state Mismatched {
+  [*] --> Blocking : --skip-unreconciled-accounts\nnot given
+  [*] --> Skipped : --skip-unreconciled-accounts\ngiven
+}
+Blocking --> [*] : whole run refused,\nno bytes changed (FR-011 of 002)
+Skipped --> [*] : this account's rows withheld;\nnamed in output (FR-004); every\nother account still reaches\nAgrees/Written normally
+
+Written --> [*]
+@enduml
