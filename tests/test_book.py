@@ -91,6 +91,10 @@ def test_bayes_data_in_flat_kvp_form_is_also_read(tmp_path: Path) -> None:
         f"      <slot:key>import-map-bayes/BADCOUNT/{pb.SPARE_GUID}</slot:key>\n"
         '      <slot:value type="string">not-a-number</slot:value>\n'
         "    </slot>\n"
+        "    <slot>\n"
+        "      <slot:key>import-map-bayes/REF 123/456/not-a-real-guid</slot:key>\n"
+        '      <slot:value type="integer">9</slot:value>\n'
+        "    </slot>\n"
         "  </act:slots>\n"
     )
     flat_account = (
@@ -112,6 +116,7 @@ def test_bayes_data_in_flat_kvp_form_is_also_read(tmp_path: Path) -> None:
     assert bayes[flat_guid]["COFFEE"] == {pb.SPARE_GUID: 7}
     assert "NOSLASH" not in bayes[flat_guid]  # no "/" separating token from guid
     assert "BADCOUNT" not in bayes[flat_guid]  # non-integer count
+    assert "REF 123" not in bayes[flat_guid]  # final segment is not a 32-hex-digit guid
 
 
 def test_an_account_with_lots_keeps_its_own_guid(book_path: Path) -> None:

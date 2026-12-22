@@ -111,6 +111,27 @@ def test_counts_for_the_same_token_are_merged_across_bank_accounts(book_path: Pa
     assert clean(bayes, accounts, existing, TODAY) == {"PARKING": {pb.SPARE_GUID: 2}}
 
 
+def test_differently_cased_spellings_of_the_same_word_merge_into_one_token(
+    book_path: Path,
+) -> None:
+    """A word seen under two casings across different historical imports (e.g.
+    "Woolworths" and "WOOLWORTHS") must merge into one token, not two — otherwise
+    `bayes_classifier.classify`'s MIN_DISTINCT_TOKENS margin, built to require genuinely
+    independent evidence, is satisfied by what is really a single piece of evidence."""
+    accounts = load_book_accounts(book_path)
+    bayes = {
+        pb.EVERYDAY_GUID: {"Woolworths": {pb.SPARE_GUID: 3}},
+        pb.BILLS_GUID: {"WOOLWORTHS": {pb.SPARE_GUID: 3}},
+    }
+    existing = (_transaction("Woolworths purchase", TODAY),)
+
+    cleaned = clean(bayes, accounts, existing, TODAY)
+
+    assert len(cleaned) == 1
+    ((_token, counts),) = cleaned.items()
+    assert counts == {pb.SPARE_GUID: 6}
+
+
 def test_real_book_bayes_data_round_trips_through_clean(book_path: Path) -> None:
     """`COFFEE` and `GROCER` corroborate each other via `_BAYES_HISTORY_TRANSACTION`
     (006-bayes-token-classifier T039); every other token is noise, ambiguous or orphaned."""

@@ -17,17 +17,25 @@ MIN_DISTINCT_TOKENS = 2
 MIN_WINNING_SCORE = 2
 
 
+def _matching_tokens(
+    narrative: str, cleaned: Mapping[str, Mapping[str, int]]
+) -> list[tuple[str, Mapping[str, int]]]:
+    folded = narrative.casefold()
+    return [
+        (token, target_counts)
+        for token, target_counts in cleaned.items()
+        if token.casefold() in folded
+    ]
+
+
 def score_candidates(narrative: str, cleaned: Mapping[str, Mapping[str, int]]) -> dict[str, int]:
     """Sum every cleaned token found (case-insensitively, by substring) in `narrative`.
 
     Returns account guid -> combined score: the total historical evidence, across every
     matching token, that ever pointed at that account (research.md D-003, D-006).
     """
-    folded = narrative.casefold()
     scores: dict[str, int] = {}
-    for token, target_counts in cleaned.items():
-        if token.casefold() not in folded:
-            continue
+    for _token, target_counts in _matching_tokens(narrative, cleaned):
         for guid, count in target_counts.items():
             scores[guid] = scores.get(guid, 0) + count
     return scores
@@ -62,8 +70,8 @@ def classify(
         return None
     distinct_tokens = sum(
         1
-        for token, target_counts in cleaned.items()
-        if token.casefold() in narrative.casefold() and winner_guid in target_counts
+        for _token, target_counts in _matching_tokens(narrative, cleaned)
+        if winner_guid in target_counts
     )
     if distinct_tokens < MIN_DISTINCT_TOKENS:
         return None
