@@ -1,5 +1,6 @@
 import argparse
 import hashlib
+import io
 import logging
 import time
 from collections.abc import Sequence
@@ -18,6 +19,7 @@ from gnucash_importer.errors import BookError, Problem
 from gnucash_importer.import_write import apply_import
 from gnucash_importer.mapping import resolve_account
 from gnucash_importer.models import (
+    BayesMatch,
     BookAccount,
     DuplicateClassification,
     DuplicateResult,
@@ -26,6 +28,8 @@ from gnucash_importer.models import (
     ImportedTransaction,
     ReconciliationResult,
     ReconciliationStatus,
+    RetrospectiveOutcome,
+    RetrospectiveReport,
 )
 from gnucash_importer.parsers.csv_export import read_export
 from gnucash_importer.parsers.formats import DEFAULT_FORMATS_RESOURCE, FormatRegistry
@@ -2043,19 +2047,22 @@ def test_skip_excludes_an_accepted_possible_duplicate_too(
 # --- suggest-rules: issue #5, suggesting rules from the book's own Bayesian data ----------
 
 
-def test_suggest_rules_writes_only_the_clean_unambiguous_token(
+def test_suggest_rules_writes_only_the_clean_unambiguous_tokens(
     book_path: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    """`COFFEE` and `GROCER` both survive cleanup (both corroborated by
+    `_BAYES_HISTORY_TRANSACTION`), unambiguously pointing at `Assets:Bank:Spare`."""
     out = tmp_path / "suggested.toml"
     before = book_path.read_bytes()
 
     assert main(["suggest-rules", "--book", str(book_path), "--out", str(out)]) == 0
 
     assert book_path.read_bytes() == before  # the book is never touched
-    assert "Wrote 1 suggested rule(s)" in capsys.readouterr().out
+    assert "Wrote 2 suggested rule(s)" in capsys.readouterr().out
     text = out.read_text(encoding="utf-8")
     assert 'pattern = "COFFEE"' in text
-    assert 'account = "Assets:Bank:Spare"' in text
+    assert 'pattern = "GROCER"' in text
+    assert text.count('account = "Assets:Bank:Spare"') == 2
     assert "SHARED" not in text  # ambiguous between two accounts
 
 
@@ -2065,7 +2072,9 @@ def test_suggest_rules_skips_tokens_an_existing_rules_file_already_covers(
     out = tmp_path / "suggested.toml"
     existing = tmp_path / "existing.toml"
     existing.write_text(
-        '[[rule]]\npattern = "COFFEE"\naccount = "Assets:Bank:Bills"\n', encoding="utf-8"
+        '[[rule]]\npattern = "COFFEE"\naccount = "Assets:Bank:Bills"\n'
+        '[[rule]]\npattern = "GROCER"\naccount = "Assets:Bank:Bills"\n',
+        encoding="utf-8",
     )
 
     assert (
@@ -2125,7 +2134,9 @@ def test_suggest_rules_book_path_that_does_not_exist_is_a_usage_error(
 # --- -h documents every option, not just every option's name ------------------------------
 
 
-@pytest.mark.parametrize("command", ["read", "import", "reconcile", "suggest-rules"])
+@pytest.mark.parametrize(
+    "command", ["read", "import", "reconcile", "suggest-rules", "bayes-accuracy"]
+)
 def test_subcommand_help_describes_every_option(command: str) -> None:
     """`--book`, `--formats`, `--format` and `--account` had no help text on `import` and
 
@@ -2141,3 +2152,307 @@ def test_subcommand_help_describes_every_option(command: str) -> None:
         if action.dest == "help":
             continue
         assert action.help, f"{command} -h: {action.option_strings or action.dest} has no help"
+
+
+# --- Bayesian second-tier categorisation (specs/006-bayes-token-classifier) ----------------
+
+
+BAYES_DINING_GUID = "000000000000000000000000000bee1"
+BAYES_DINING_NAME = "Dining"
+_BAYES_HISTORY_TRANSACTION = f"""<gnc:transaction version="2.0.0">
+  <trn:id type="guid">000000000000000000000000000bee2</trn:id>
+  <trn:currency>
+    <cmdty:space>CURRENCY</cmdty:space>
+    <cmdty:id>AUD</cmdty:id>
+  </trn:currency>
+  <trn:date-posted>
+    <ts:date>2026-11-02 10:00:00 +0000</ts:date>
+  </trn:date-posted>
+  <trn:date-entered>
+    <ts:date>2026-11-02 10:00:00 +0000</ts:date>
+  </trn:date-entered>
+  <trn:description>COFFEE GROCER run</trn:description>
+  <trn:splits>
+    <trn:split>
+      <split:id type="guid">000000000000000000000000000bee3</split:id>
+      <split:reconciled-state>n</split:reconciled-state>
+      <split:value>-500/100</split:value>
+      <split:quantity>-500/100</split:quantity>
+      <split:account type="guid">{pb.EVERYDAY_GUID}</split:account>
+    </trn:split>
+    <trn:split>
+      <split:id type="guid">000000000000000000000000000bee4</split:id>
+      <split:reconciled-state>n</split:reconciled-state>
+      <split:value>500/100</split:value>
+      <split:quantity>500/100</split:quantity>
+      <split:account type="guid">{BAYES_DINING_GUID}</split:account>
+    </trn:split>
+  </trn:splits>
+</gnc:transaction>
+"""
+
+
+def _book_with_bayes_history(tmp_path: Path, name: str = "bayes-book.gnucash") -> Path:
+    """A copy of the synthetic book with a real (non-BANK) Expenses-like Dining account, and
+    a second, already-categorised history transaction whose description carries two tokens
+    (COFFEE, GROCER) agreeing on it — satisfying the margin's MIN_DISTINCT_TOKENS requirement
+    and recent enough (2026-11-02) not to be stale. `bayes_accuracy._actual_account_guid`
+    only treats a non-BANK/CREDIT counter split as the real categorisation target, so the
+    target here must not itself be a BANK account the way the fixture's other accounts
+    (e.g. Assets:Bank:Spare) are; the original "Opening balance" transaction (posted to
+    Imbalance) is left untouched so it stays "not_comparable" rather than a false "wrong"."""
+    custom_bayes = pb._bayes_map(
+        {"COFFEE": {BAYES_DINING_GUID: 5}, "GROCER": {BAYES_DINING_GUID: 5}}
+    )
+    dining_account = pb._account("Dining", BAYES_DINING_GUID, "EXPENSE", pb.ROOT_GUID)
+    xml = pb.book_xml().replace(pb._BAYES_MAP, custom_bayes)
+    # Drop the shared fixture's own COFFEE/GROCER history transaction (it agrees with
+    # Assets:Bank:Spare, irrelevant and noisy for this self-contained Dining scenario) and
+    # restore the single pre-existing-transaction count this custom book builds on top of.
+    xml = xml.replace(pb._BAYES_HISTORY_TRANSACTION, "").replace(
+        '<gnc:count-data cd:type="transaction">2</gnc:count-data>',
+        '<gnc:count-data cd:type="transaction">1</gnc:count-data>',
+    )
+    xml = xml.replace(
+        pb._TRANSACTION, dining_account + pb._TRANSACTION + _BAYES_HISTORY_TRANSACTION
+    )
+    path = tmp_path / name
+    path.write_bytes(xml.encode("utf-8"))
+    return path
+
+
+def test_import_preview_shows_a_bayesian_match_separately_from_rule_matches(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    book = _book_with_bayes_history(tmp_path)
+    export = tmp_path / "coffee.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,COFFEE GROCER purchase,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book)])
+    out = capsys.readouterr().out
+    assert "Bayes matches" in out
+    assert f"-> {BAYES_DINING_NAME}" in out
+    assert "Uncategorised (no rule, no transfer pair): 0" in out
+    assert "Rule matches:" not in out
+
+
+def test_import_apply_routes_a_bayesian_match_to_its_account(tmp_path: Path) -> None:
+    book = _book_with_bayes_history(tmp_path)
+    export = tmp_path / "coffee.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,COFFEE GROCER purchase,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    assert main(["import", str(export), "--book", str(book), "--apply"]) == 0
+    txn = next(
+        t for t in load_existing_transactions(book) if t.description == "COFFEE GROCER purchase"
+    )
+    assert any(split.account_guid == BAYES_DINING_GUID for split in txn.splits)
+
+
+def test_import_no_bayes_categorisation_falls_back_to_imbalance(tmp_path: Path) -> None:
+    book = _book_with_bayes_history(tmp_path)
+    export = tmp_path / "coffee.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,COFFEE GROCER purchase,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    assert (
+        main(["import", str(export), "--book", str(book), "--apply", "--no-bayes-categorisation"])
+        == 0
+    )
+    txn = next(
+        t for t in load_existing_transactions(book) if t.description == "COFFEE GROCER purchase"
+    )
+    assert any(split.account_guid == pb.IMBALANCE_GUID for split in txn.splits)
+
+
+def test_import_a_rule_match_takes_priority_over_a_bayesian_match(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    book = _book_with_bayes_history(tmp_path)
+    export = tmp_path / "coffee.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,COFFEE GROCER purchase,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+    rules = tmp_path / "rules.toml"
+    rules.write_text(
+        '[[rule]]\npattern = "COFFEE GROCER"\naccount = "Assets:Bank:Bills"\n', encoding="utf-8"
+    )
+    main(["import", str(export), "--book", str(book), "--rules", str(rules)])
+    out = capsys.readouterr().out
+    assert "Rule matches:" in out
+    assert "Bayes matches" not in out
+
+
+# --- bayes-accuracy ------------------------------------------------------------------------
+
+
+def test_bayes_accuracy_reports_too_little_history_for_a_small_book(
+    book_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["bayes-accuracy", "--book", str(book_path)]) == 0
+    out = capsys.readouterr().out
+    assert "Evaluated:    2 transaction(s)" in out
+    assert "Too few already-categorised transactions" in out
+
+
+def test_bayes_accuracy_breaks_down_wrong_outcomes_by_actual_account() -> None:
+    """US3/AC2: the report must be specific enough to show which accounts this method is
+    least trustworthy for, not just an aggregate wrong count (data-model.md "Retrospective
+    accuracy report... breakdown of where it disagreed")."""
+    groceries = BookAccount(
+        guid="g-groceries",
+        full_name="Expenses:Groceries",
+        account_type="EXPENSE",
+        code=None,
+        placeholder=False,
+    )
+    dining = BookAccount(
+        guid="g-dining",
+        full_name="Expenses:Dining",
+        account_type="EXPENSE",
+        code=None,
+        placeholder=False,
+    )
+    spare = BookAccount(
+        guid="g-spare",
+        full_name="Assets:Bank:Spare",
+        account_type="BANK",
+        code=None,
+        placeholder=False,
+    )
+    accounts = cli_module.BookAccounts(
+        by_guid={a.guid: a for a in (groceries, dining, spare)}, csv_account_map={}
+    )
+
+    def _txn(guid: str) -> ExistingTransaction:
+        return ExistingTransaction(guid=guid, date=date(2026, 11, 1), description="x", splits=())
+
+    def _wrong(guid: str, actual_guid: str) -> RetrospectiveOutcome:
+        return RetrospectiveOutcome(
+            transaction=_txn(guid),
+            actual_account_guid=actual_guid,
+            proposed=BayesMatch(target_account=spare, score=10, runner_up_score=0),
+            outcome="wrong",
+        )
+
+    outcomes = (
+        _wrong("t1", "g-groceries"),
+        _wrong("t2", "g-groceries"),
+        _wrong("t3", "g-dining"),
+    )
+    report = RetrospectiveReport(
+        outcomes=outcomes,
+        evaluated_count=3,
+        attempted_count=3,
+        correct_count=0,
+        wrong_count=3,
+        declined_count=0,
+        not_comparable_count=0,
+        too_little_history=True,
+    )
+    out = io.StringIO()
+
+    cli_module._print_bayes_accuracy(report, accounts, out)
+
+    text = out.getvalue()
+    assert "Wrong by account (most often wrong first):" in text
+    assert "Expenses:Groceries: 2" in text
+    assert "Expenses:Dining: 1" in text
+    assert text.index("Expenses:Groceries: 2") < text.index("Expenses:Dining: 1")
+
+
+def test_bayes_accuracy_bad_book_path_is_a_usage_error(tmp_path: Path) -> None:
+    missing = tmp_path / "nope.gnucash"
+    assert main(["bayes-accuracy", "--book", str(missing)]) == 2
+
+
+def test_bayes_accuracy_never_writes_to_the_book(book_path: Path) -> None:
+    before = book_path.read_bytes()
+    main(["bayes-accuracy", "--book", str(book_path)])
+    assert book_path.read_bytes() == before
+
+
+def test_sc005_bayes_categorisation_reduces_uncategorised_rows_without_wrong_guesses(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """SC-005 end to end: the same export run twice, with and without the method, leaves
+    fewer rows uncategorised when it is enabled, and `bayes-accuracy` against the resulting
+    book reports zero wrong guesses for what it did categorise."""
+    with_bayes_book = _book_with_bayes_history(tmp_path, "with-bayes.gnucash")
+    without_bayes_book = _book_with_bayes_history(tmp_path, "without-bayes.gnucash")
+    export = tmp_path / "coffee.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,COFFEE GROCER purchase,24.50,,75.50,,\n",
+        encoding="utf-8",
+    )
+
+    main(["import", str(export), "--book", str(with_bayes_book), "--apply"])
+    with_bayes_out = capsys.readouterr().out
+    main(
+        [
+            "import",
+            str(export),
+            "--book",
+            str(without_bayes_book),
+            "--apply",
+            "--no-bayes-categorisation",
+        ]
+    )
+    without_bayes_out = capsys.readouterr().out
+
+    assert "Uncategorised (no rule, no transfer pair): 0" in with_bayes_out
+    assert "Uncategorised (no rule, no transfer pair): 1" in without_bayes_out
+
+    main(["bayes-accuracy", "--book", str(with_bayes_book)])
+    accuracy_out = capsys.readouterr().out
+    assert "Wrong:      0 (0/2 of attempted)" in accuracy_out
+    assert "Evaluated:    3 transaction(s)" in accuracy_out
+
+
+def test_import_dry_run_never_auto_categorises_several_tied_score_rows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """SC-002 end to end (`/speckit-analyze` finding F5): a fixture whose only surviving
+    tokens are tied 1-for-1 across two accounts must never auto-categorise, for several rows
+    at once, not just as a single `classify()` unit check."""
+    custom_bayes = pb._bayes_map(
+        {
+            "TIEDWORD": {pb.SPARE_GUID: 5, pb.BILLS_GUID: 5},
+            "ALSOTIED": {pb.SPARE_GUID: 3, pb.BILLS_GUID: 3},
+        }
+    )
+    xml = pb.book_xml().replace(pb._BAYES_MAP, custom_bayes)
+    xml = xml.replace(
+        "<trn:description>Opening balance</trn:description>",
+        "<trn:description>Opening balance TIEDWORD ALSOTIED</trn:description>",
+    )
+    book = tmp_path / "tied.gnucash"
+    book.write_bytes(xml.encode("utf-8"))
+    export = tmp_path / "tied.csv"
+    export.write_text(
+        _TRANSFER_PAIR_HEADER
+        + f"{pb.EVERYDAY_NUMBER},13/11/2026,ALSOTIED purchase,15.00,,75.00,,\n"
+        + f"{pb.EVERYDAY_NUMBER},12/11/2026,TIEDWORD purchase,10.00,,90.00,,\n",
+        encoding="utf-8",
+    )
+    main(["import", str(export), "--book", str(book)])
+    out = capsys.readouterr().out
+    assert "Bayes matches" not in out
+    assert "Uncategorised (no rule, no transfer pair): 2" in out
+
+
+def test_bayes_accuracy_rejects_apply(tmp_path: Path) -> None:
+    missing = tmp_path / "ignored.gnucash"
+    with pytest.raises(SystemExit) as exc:
+        main(["bayes-accuracy", "--book", str(missing), "--apply"])
+    assert exc.value.code == 2

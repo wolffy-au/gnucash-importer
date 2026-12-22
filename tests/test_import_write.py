@@ -110,7 +110,7 @@ def test_one_balanced_transaction_round_trips(tmp_path: Path, compressed: bool) 
     assert sum((split.amount for split in new_transaction.splits), Decimal("0")) == Decimal("0"), (
         "the newly written transaction balances on its own"
     )
-    assert len(transactions) == 2, "the pre-existing transaction is still there, unmodified"
+    assert len(transactions) == 3, "the pre-existing transactions are still there, unmodified"
 
 
 def test_apply_import_resolves_book_symlink_before_backup_and_replace(tmp_path: Path) -> None:
@@ -195,8 +195,8 @@ def test_only_the_new_transaction_and_its_count_are_added(tmp_path: Path, compre
         search_from = end
     stripped = after_text[:start] + after_text[end:]
     stripped = stripped.replace(
+        '<gnc:count-data cd:type="transaction">3</gnc:count-data>',
         '<gnc:count-data cd:type="transaction">2</gnc:count-data>',
-        '<gnc:count-data cd:type="transaction">1</gnc:count-data>',
     )
     assert stripped == before_text
 
@@ -434,7 +434,7 @@ def test_apply_import_without_transaction_count_data_still_writes(
     tmp_path: Path,
 ) -> None:
     text = pb.book_xml().replace(
-        '<gnc:count-data cd:type="transaction">1</gnc:count-data>\n',
+        '<gnc:count-data cd:type="transaction">2</gnc:count-data>\n',
         "",
     )
     path = tmp_path / "book-no-count.gnucash"
@@ -448,7 +448,7 @@ def test_apply_import_without_transaction_count_data_still_writes(
     assert data == path.read_bytes()
     assert path.read_bytes() != before
     assert '<gnc:count-data cd:type="transaction">' not in _read_text(path)
-    assert len(load_existing_transactions(path)) == 2
+    assert len(load_existing_transactions(path)) == 3
 
 
 def test_fraction_amount_with_more_than_two_decimal_places(tmp_path: Path) -> None:
@@ -683,8 +683,8 @@ def test_transfer_pair_writes_one_transaction_with_two_real_splits(
     new_transaction_xml = after_text[start:end]
     stripped = after_text[:start] + after_text[end:]
     stripped = stripped.replace(
+        '<gnc:count-data cd:type="transaction">3</gnc:count-data>',
         '<gnc:count-data cd:type="transaction">2</gnc:count-data>',
-        '<gnc:count-data cd:type="transaction">1</gnc:count-data>',
     )
     assert stripped == before_text
 
@@ -735,8 +735,8 @@ def test_categorisation_outcome_routes_second_split_to_target_account(
         search_from = end
     stripped = after_text[:start] + after_text[end:]
     stripped = stripped.replace(
+        '<gnc:count-data cd:type="transaction">3</gnc:count-data>',
         '<gnc:count-data cd:type="transaction">2</gnc:count-data>',
-        '<gnc:count-data cd:type="transaction">1</gnc:count-data>',
     )
     assert stripped == before_text
 

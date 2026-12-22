@@ -140,7 +140,7 @@ def test_existing_transactions_match_for_plain_and_gzip_books(
     plain_transactions = load_existing_transactions(plain_book_path)
 
     assert compressed_transactions == plain_transactions
-    assert len(compressed_transactions) == 1
+    assert len(compressed_transactions) == 2
     transaction = compressed_transactions[0]
     assert transaction.guid == "000000000000000000000000000000c0"
     assert transaction.description == "Opening balance"
