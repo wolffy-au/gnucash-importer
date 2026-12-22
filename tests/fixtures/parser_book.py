@@ -7,7 +7,10 @@ two codes that both suffix-match one number, GnuCash's CSV account map (includin
 entry), a placeholder account with a code, and an account holding lots (whose `<lot:id>`
 must not be mistaken for the account's id). It also covers what issue #11's write-path proof
 needs: a price in the pricedb, and a scheduled transaction with its own template account and
-template transaction (002-mvp-import-reconcile, FR-025).
+template transaction (002-mvp-import-reconcile, FR-025). A second, already-categorised
+transaction (`_BAYES_HISTORY_TRANSACTION`) gives `_BAYES_MAP`'s `COFFEE` a second agreeing
+token, `GROCER`, with the recent corroborating register entry the Bayesian classifier's
+cleanup step requires (006-bayes-token-classifier T039).
 
 """
 
@@ -64,7 +67,7 @@ _HEADER = """<?xml version="1.0" encoding="utf-8" ?>
 <book:id type="guid">000000000000000000000000000000b0</book:id>
 <gnc:count-data cd:type="commodity">1</gnc:count-data>
 <gnc:count-data cd:type="account">11</gnc:count-data>
-<gnc:count-data cd:type="transaction">1</gnc:count-data>
+<gnc:count-data cd:type="transaction">2</gnc:count-data>
 <gnc:count-data cd:type="schedxaction">1</gnc:count-data>
 <gnc:commodity version="2.0.0">
   <cmdty:space>CURRENCY</cmdty:space>
@@ -93,6 +96,45 @@ _PRICEDB = f"""<gnc:pricedb version="1">
     <price:value>65/100</price:value>
   </price>
 </gnc:pricedb>
+"""
+
+BAYES_HISTORY_TRANSACTION_GUID = "000000000000000000000000000000c3"
+
+# A second, already-correctly-categorised transaction so the shared fixture's `_BAYES_MAP`
+# has a second token (`GROCER`, alongside `COFFEE`) that `bayes_cleanup.clean()` recognises as
+# recently seen (006-bayes-token-classifier T039, quickstart.md Scenario 1). Posted between
+# Old Savings and Spare, neither a reconciled CSV-mapped account nor "Opening balance"'s own
+# Everyday/Imbalance pair, so it adds no book-balance change any existing test depends on.
+_BAYES_HISTORY_TRANSACTION = f"""<gnc:transaction version="2.0.0">
+  <trn:id type="guid">{BAYES_HISTORY_TRANSACTION_GUID}</trn:id>
+  <trn:currency>
+    <cmdty:space>CURRENCY</cmdty:space>
+    <cmdty:id>AUD</cmdty:id>
+  </trn:currency>
+  <trn:date-posted>
+    <ts:date>2026-11-02 10:59:00 +0000</ts:date>
+  </trn:date-posted>
+  <trn:date-entered>
+    <ts:date>2026-11-02 10:59:00 +0000</ts:date>
+  </trn:date-entered>
+  <trn:description>COFFEE GROCER run</trn:description>
+  <trn:splits>
+    <trn:split>
+      <split:id type="guid">000000000000000000000000000000c4</split:id>
+      <split:reconciled-state>n</split:reconciled-state>
+      <split:value>-500/100</split:value>
+      <split:quantity>-500/100</split:quantity>
+      <split:account type="guid">{OLD_SAVINGS_GUID}</split:account>
+    </trn:split>
+    <trn:split>
+      <split:id type="guid">000000000000000000000000000000c5</split:id>
+      <split:reconciled-state>n</split:reconciled-state>
+      <split:value>500/100</split:value>
+      <split:quantity>500/100</split:quantity>
+      <split:account type="guid">{SPARE_GUID}</split:account>
+    </trn:split>
+  </trn:splits>
+</gnc:transaction>
 """
 
 _TRANSACTION = f"""<gnc:transaction version="2.0.0">
@@ -249,6 +291,7 @@ def _bayes_map(tokens: dict[str, dict[str, int]]) -> str:
 _BAYES_MAP = _bayes_map(
     {
         "COFFEE": {SPARE_GUID: 5},
+        "GROCER": {SPARE_GUID: 5},
         "ONCE": {SPARE_GUID: 1},
         "AT": {SPARE_GUID: 5},
         "12.34": {SPARE_GUID: 5},
@@ -369,6 +412,7 @@ def book_xml() -> str:
         + _PRICEDB
         + "".join(accounts)
         + _TRANSACTION
+        + _BAYES_HISTORY_TRANSACTION
         + _TEMPLATES
         + _SCHEDXACTIONS
         + _FOOTER

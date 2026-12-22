@@ -5,6 +5,7 @@ from datetime import date
 from decimal import Decimal
 from enum import StrEnum
 from pathlib import Path
+from typing import Literal
 
 # Fallback commodity for an account whose own <act:commodity> could not be read; matches
 # GnuCash's own default for a book with no commodity set yet.
@@ -123,12 +124,51 @@ class CategoryRule:
 
 
 @dataclass(frozen=True, slots=True)
+class BayesMatch:
+    """What the combined-evidence Bayesian classifier decided for one row (research.md D-004)."""
+
+    target_account: BookAccount
+    score: int
+    runner_up_score: int  # the second-highest candidate's score, or 0 if none
+
+
+@dataclass(frozen=True, slots=True)
 class CategorisationOutcome:
     """What happened when the rules file was applied to one row not claimed by a transfer."""
 
     row: ImportedTransaction
     matched_rule: CategoryRule | None  # None means no rule matched (FR-012)
     target_account_guid: str  # the rule's account guid, or the book's Imbalance guid
+    # None when a rule already matched (FR-006), the method is disabled (FR-008), or no
+    # account met the margin (FR-005); never set alongside matched_rule (research.md D-007).
+    bayes_match: BayesMatch | None = None
+
+
+RetrospectiveOutcomeKind = Literal["correct", "wrong", "declined", "not_comparable"]
+
+
+@dataclass(frozen=True, slots=True)
+class RetrospectiveOutcome:
+    """One historical transaction's result from `bayes-accuracy` (FR-009..FR-011, FR-013)."""
+
+    transaction: ExistingTransaction
+    actual_account_guid: str | None  # None when originally posted to Imbalance (FR-013)
+    proposed: BayesMatch | None  # leave-one-out classifier result (research.md D-008)
+    outcome: RetrospectiveOutcomeKind
+
+
+@dataclass(frozen=True, slots=True)
+class RetrospectiveReport:
+    """The rolled-up result of one `bayes-accuracy` run (FR-009, FR-011)."""
+
+    outcomes: tuple[RetrospectiveOutcome, ...]
+    evaluated_count: int
+    attempted_count: int
+    correct_count: int
+    wrong_count: int
+    declined_count: int
+    not_comparable_count: int
+    too_little_history: bool
 
 
 @dataclass(frozen=True, slots=True)

@@ -6,11 +6,15 @@ import sys
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO
 
+from gnucash_importer.bayes_accuracy import evaluate as bayes_evaluate
+from gnucash_importer.bayes_classifier import classify as bayes_classify
+from gnucash_importer.bayes_cleanup import clean as bayes_clean
 from gnucash_importer.book import (
     BookAccounts,
     load_bayes_data,
@@ -48,6 +52,7 @@ from gnucash_importer.models import (
     ImportedTransaction,
     ReconciliationResult,
     ReconciliationStatus,
+    RetrospectiveReport,
     TransferPair,
     TransferPairingResult,
 )
@@ -141,6 +146,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--rules", type=Path, help="categorisation rules file (TOML); default: none configured"
     )
     import_command.add_argument(
+        "--no-bayes-categorisation",
+        action="store_true",
+        help=(
+            "disable the book's own Bayesian history as a second-tier categorisation step "
+            "(default: enabled); a row it would not route to Imbalance exactly as before"
+        ),
+    )
+    import_command.add_argument(
         "--skip-unreconciled-accounts",
         action="store_true",
         help=(
@@ -195,6 +208,16 @@ def build_parser() -> argparse.ArgumentParser:
     suggest_rules_command.add_argument(
         "--force", action="store_true", help="overwrite --out if it already exists"
     )
+    bayes_accuracy_command = commands.add_parser(
+        "bayes-accuracy",
+        help="retrospectively measure the Bayesian classifier's accuracy against the book",
+        description="Evaluate every already-categorised transaction in the book with the "
+        "combined-evidence Bayesian classifier (leave-one-out) and report how often it "
+        "would have matched. Read-only; the book is never touched.",
+    )
+    bayes_accuracy_command.add_argument(
+        "--book", required=True, type=Path, help="GnuCash XML book (read-only)"
+    )
     return parser
 
 
@@ -212,6 +235,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE
     if args.command == "suggest-rules":
         return _run_suggest_rules(parser, args)
+    if args.command == "bayes-accuracy":
+        return _run_bayes_accuracy(parser, args)
     try:
         result = read_exports(
             args.exports,
@@ -253,7 +278,14 @@ def _run_import(
         pairing_result = find_transfer_pairs(new_rows)
         unpaired_rows = _unpaired_rows(new_rows, pairing_result)
         rule_set = _load_rule_set(args.rules, accounts)
-        outcomes = _categorise(unpaired_rows, rule_set, args.book)
+        outcomes = _categorise(
+            unpaired_rows,
+            rule_set,
+            args.book,
+            accounts,
+            existing,
+            use_bayes=not args.no_bayes_categorisation,
+        )
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
     to_write = _rows_to_write(duplicates, accepted)
@@ -399,9 +431,10 @@ def _run_suggest_rules(parser: argparse.ArgumentParser, args: argparse.Namespace
         if args.out.exists() and not args.force:
             raise UsageError(f"{args.out} already exists; pass --force to overwrite it")
         bayes = load_bayes_data(args.book)
+        transactions = load_existing_transactions(args.book)
     except (UsageError, DataError) as error:
         return _print_run_error(parser, error)
-    suggestions = suggest_rules(bayes, accounts, existing)
+    suggestions = suggest_rules(bayes, accounts, existing, transactions)
     try:
         args.out.write_text(render_toml(suggestions), encoding="utf-8")
     except OSError as error:
@@ -414,28 +447,128 @@ def _run_suggest_rules(parser: argparse.ArgumentParser, args: argparse.Namespace
 
 
 def _categorise(
-    rows: Sequence[ImportedTransaction], rule_set: RuleSet | None, book: Path
+    rows: Sequence[ImportedTransaction],
+    rule_set: RuleSet | None,
+    book: Path,
+    accounts: BookAccounts,
+    existing: Sequence[ExistingTransaction],
+    *,
+    use_bayes: bool = True,
 ) -> tuple[CategorisationOutcome, ...]:
-    """Match every row against `rule_set`, or route straight to Imbalance (FR-010..FR-012).
+    """Match every row against `rule_set`, then the book's own Bayesian history, or route
+    straight to Imbalance (FR-010..FR-012, FR-002..FR-006).
 
-    A row with no matching rule posts to its own account's currency's Imbalance account,
-    never a single book-wide guess (`ImbalanceGuids` resolves each currency at most once).
+    The Bayesian step only ever runs for a row no rule matched (FR-006), and only when
+    `use_bayes` (the `--no-bayes-categorisation` opt-out, FR-008). A row neither matches
+    posts to its own account's currency's Imbalance account, never a single book-wide guess
+    (`ImbalanceGuids` resolves each currency at most once).
     """
     if not rows:
         return ()
     imbalance_guids = ImbalanceGuids(book)
+    cleaned = (
+        bayes_clean(load_bayes_data(book), accounts, tuple(existing), date.today())
+        if use_bayes
+        else {}
+    )
     outcomes = []
     for row in rows:
         matched = rule_set.match(row.narrative) if rule_set is not None else None
-        target_guid = (
-            matched.target_account.guid
-            if matched is not None
-            else imbalance_guids.for_currency(row.account.commodity)
+        bayes_match = (
+            bayes_classify(row.narrative, cleaned, accounts)
+            if matched is None and use_bayes
+            else None
         )
+        if matched is not None:
+            target_guid = matched.target_account.guid
+        elif bayes_match is not None:
+            target_guid = bayes_match.target_account.guid
+        else:
+            target_guid = imbalance_guids.for_currency(row.account.commodity)
         outcomes.append(
-            CategorisationOutcome(row=row, matched_rule=matched, target_account_guid=target_guid)
+            CategorisationOutcome(
+                row=row,
+                matched_rule=matched,
+                target_account_guid=target_guid,
+                bayes_match=bayes_match,
+            )
         )
     return tuple(outcomes)
+
+
+def _run_bayes_accuracy(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    """Retrospectively measure the Bayesian classifier's accuracy against the book (FR-009..
+    FR-011, FR-013). Read-only; the book is never touched."""
+    try:
+        _check_paths([("book", args.book)])
+        accounts = load_book_accounts(args.book)
+        report = bayes_evaluate(args.book)
+    except (UsageError, DataError) as error:
+        return _print_run_error(parser, error)
+    _print_bayes_accuracy(report, accounts, sys.stdout)
+    return EXIT_OK
+
+
+def _wrong_counts_by_account(
+    report: RetrospectiveReport, accounts: BookAccounts
+) -> tuple[tuple[str, int], ...]:
+    """Count `"wrong"` outcomes by the account the user actually chose (US3/AC2, data-model.md
+    "Retrospective accuracy report... breakdown of where it disagreed"), named not numbered
+    (FR-017 masking), highest count first, so a user can tell which accounts this method is
+    least trustworthy for. An unidentifiable actual account (no non-BANK/CREDIT counter split)
+    is grouped separately rather than silently dropped."""
+    counts: dict[str, int] = {}
+    for outcome in report.outcomes:
+        if outcome.outcome != "wrong":
+            continue
+        account = accounts.by_guid.get(outcome.actual_account_guid or "")
+        name = account.full_name if account is not None else "(no identifiable account)"
+        counts[name] = counts.get(name, 0) + 1
+    return tuple(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+
+
+def _print_bayes_accuracy(report: RetrospectiveReport, accounts: BookAccounts, out: TextIO) -> None:
+    """Render `report` per contracts/cli.md's `bayes-accuracy` output template (FR-009):
+    each count shown as an explicit fraction so a user can read both fractions FR-009
+    asks for directly, without computing them (contracts/cli.md, `/speckit-analyze` F2)."""
+    print(f"Evaluated:    {report.evaluated_count} transaction(s)", file=out)
+    print(
+        f"Attempted:    {report.attempted_count} "
+        f"({report.attempted_count}/{report.evaluated_count}) — this method would have "
+        "proposed something",
+        file=out,
+    )
+    print(
+        f"  Correct:    {report.correct_count} "
+        f"({report.correct_count}/{report.attempted_count} of attempted)",
+        file=out,
+    )
+    print(
+        f"  Wrong:      {report.wrong_count} "
+        f"({report.wrong_count}/{report.attempted_count} of attempted)",
+        file=out,
+    )
+    wrong_by_account = _wrong_counts_by_account(report, accounts)
+    if wrong_by_account:
+        print("  Wrong by account (most often wrong first):", file=out)
+        for name, count in wrong_by_account:
+            print(f"    {name}: {count}", file=out)
+    print(
+        f"Declined:     {report.declined_count}  (a real account existed; this method "
+        "stayed silent — safe, not wrong)",
+        file=out,
+    )
+    print(
+        f"Not comparable: {report.not_comparable_count}  (originally posted to Imbalance, "
+        "nothing proposed)",
+        file=out,
+    )
+    if report.too_little_history:
+        print(
+            "Too few already-categorised transactions to produce a meaningful rate "
+            "(fewer than 100).",
+            file=out,
+        )
 
 
 def _correction_deltas(
@@ -968,7 +1101,26 @@ def print_categorisation_preview(outcomes: Sequence[CategorisationOutcome], out:
                 f"{rule.target_account.full_name}",
                 file=out,
             )
-    uncategorised = sum(1 for outcome in outcomes if outcome.matched_rule is None)
+    bayes_matched = [
+        outcome
+        for outcome in outcomes
+        if outcome.matched_rule is None and outcome.bayes_match is not None
+    ]
+    if bayes_matched:
+        print("Bayes matches (book's own learned history):", file=out)
+        for outcome in bayes_matched:
+            match = outcome.bayes_match
+            if match is None:  # pragma: no cover - bayes_matched is already filtered
+                continue
+            print(
+                f"  {outcome.row.source_file}:{outcome.row.source_line}  "
+                f"{outcome.row.narrative}  -> {match.target_account.full_name}  "
+                f"(leads {match.score} to {match.runner_up_score})",
+                file=out,
+            )
+    uncategorised = sum(
+        1 for outcome in outcomes if outcome.matched_rule is None and outcome.bayes_match is None
+    )
     print(f"Uncategorised (no rule, no transfer pair): {uncategorised}", file=out)
 
 

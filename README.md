@@ -91,7 +91,8 @@ the [formats file contract](specs/001-bank-csv-parser/contracts/formats-file.md)
 gnucash-importer import EXPORT [EXPORT ...] --book BOOK \
     [--formats FILE] [--format NAME] [--account FULL:ACCOUNT:NAME] \
     [--apply] [--accept-possible-duplicate SOURCE_FILE:LINE ...] \
-    [--allow-imbalance-adjustment] [--rules FILE] [--skip-unreconciled-accounts]
+    [--allow-imbalance-adjustment] [--rules FILE] [--no-bayes-categorisation] \
+    [--skip-unreconciled-accounts]
 ```
 
 `import` takes the same export, format and account options as `read`, then checks each row
@@ -141,6 +142,16 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   whole run (data error), even if another rule in the same file would have matched. Every
   unpaired row's outcome, matched or not, is named in the preview; the summary reports how
   many remain uncategorised.
+- Any row still unmatched by a rule is, by default, checked against the book's own learned
+  Bayesian history (`import-map-bayes`, the same data `suggest-rules` reads) before falling
+  through to Imbalance: every surviving token (after the same noise/recency cleanup
+  `suggest-rules` applies) found in the row's narrative contributes its account's historical
+  count, summed across tokens, and the row is only ever routed this way when one account's
+  combined score clearly leads every other candidate by a defined margin — never a guess on
+  weak or single-token evidence. A match from this method is named under "Bayes matches"
+  in the preview, separately from rule matches and from the uncategorised count, with its
+  winning and runner-up scores shown. `--no-bayes-categorisation` disables this step; an
+  unmatched row then routes straight to Imbalance exactly as before this method existed.
 - `--skip-unreconciled-accounts` changes what a reconciliation mismatch blocks: instead of
   the whole `--apply` run being blocked when any one mapped account would introduce a new
   mismatch (FR-011), that account's rows are named under "Skipping accounts with an
@@ -149,8 +160,9 @@ gnucash-importer import tests/fixtures/reconcile-all-accounts.csv \
   entire run.
 
 Full details: the [`import` command contract](specs/002-mvp-import-reconcile/contracts/cli.md),
-its [opt-in split correction extension](specs/003-imbalance-adjustment/contracts/cli.md), and
-[transfer pairing and categorisation rules](specs/004-transfers-and-rules/contracts/cli.md).
+its [opt-in split correction extension](specs/003-imbalance-adjustment/contracts/cli.md),
+[transfer pairing and categorisation rules](specs/004-transfers-and-rules/contracts/cli.md),
+and [the Bayesian second-tier categorisation step](specs/006-bayes-token-classifier/contracts/cli.md).
 
 ### Exit codes
 
@@ -229,6 +241,51 @@ gnucash-importer suggest-rules --book ~/Documents/Home.gnucash --out rules-sugge
 | `0` | Suggestions written to `--out` (even if none were found) |
 | `2` | Usage error: a bad `--book` or `--rules` path, or `--out` exists without `--force` |
 | `3` | Data error: the book, or an existing `--rules` file, is invalid |
+
+## Checking Bayesian accuracy
+
+```sh
+gnucash-importer bayes-accuracy --book BOOK
+```
+
+`bayes-accuracy` retrospectively measures `import`'s Bayesian second-tier categorisation step
+against the book's own already-categorised transaction history, so its real accuracy can be
+checked before trusting the default-on behaviour (or after, to keep an eye on it). For every
+transaction already in the book, it removes that transaction's own contribution from the
+cleaned Bayesian history (leave-one-out) and asks the classifier what it would have proposed,
+then reports how it would have done:
+
+```sh
+gnucash-importer bayes-accuracy --book ~/Documents/Home.gnucash
+```
+
+```text
+Evaluated:    842 transaction(s)
+Attempted:    310 (310/842) — this method would have proposed something
+  Correct:    298 (298/310 of attempted)
+  Wrong:      12 (12/310 of attempted)
+  Wrong by account (most often wrong first):
+    Expenses:Groceries: 7
+    Expenses:Dining: 5
+Declined:     40  (a real account existed; this method stayed silent — safe, not wrong)
+Not comparable: 492  (originally posted to Imbalance, nothing proposed)
+```
+
+- The book is read-only; this command never writes anything.
+- `Attempted` is how many transactions the method would have categorised at all (`Correct` +
+  `Wrong`); `Declined` is a transaction with a real, known account where the method correctly
+  stayed silent rather than guess — never counted the same as `Wrong`. `Not comparable` is a
+  transaction originally posted to Imbalance, where there is no real answer to check against.
+- Fewer than 100 evaluated transactions prints a note that the rate is too small to be
+  meaningful, rather than a misleadingly precise percentage.
+
+### Exit codes
+
+| Code | Meaning |
+|---|---|
+| `0` | Report printed |
+| `2` | Usage error: a bad `--book` path |
+| `3` | Data error: the book is invalid |
 
 ## Development
 
