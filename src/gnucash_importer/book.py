@@ -6,6 +6,7 @@ that hold lots for the account's own id (see specs/001-bank-csv-parser/research.
 """
 
 import gzip
+import re
 import zlib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -52,6 +53,7 @@ _IMPORT_MAP_KEY = "import-map"
 _CSV_MAP_KEY = "csv-account-map"
 _BAYES_MAP_KEY = "import-map-bayes"
 _BAYES_FLAT_PREFIX = f"{_BAYES_MAP_KEY}/"
+_GUID_RE = re.compile(r"^[0-9a-f]{32}$")
 _TRUE = "true"
 _SLOT_KEY = "slot:key"
 _SLOT_VALUE = "slot:value"
@@ -343,7 +345,7 @@ def _merge_flat_bayes_entry(bayes: dict[str, dict[str, int]], key: str, slot: El
     """
     remainder = key[len(_BAYES_FLAT_PREFIX) :]
     token, separator, guid = remainder.rpartition("/")
-    if not separator or not token or not guid:
+    if not separator or not token or not _GUID_RE.match(guid):
         return
     count_text = slot.findtext(_SLOT_VALUE, default="", namespaces=_NAMESPACES).strip()
     if not count_text.lstrip("-").isdigit():

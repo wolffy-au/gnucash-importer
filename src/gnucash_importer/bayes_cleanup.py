@@ -1,10 +1,11 @@
 """Clean the book's own GnuCash Bayesian import-map data before it is trusted as evidence.
 
-Shared by `suggest_rules.py` and `bayes_classifier.py` (research.md D-001): the seven
-data-quality criteria measured against real household books (issue #5, and the
-`scripts/clean_bayes.py` one-off cleanup) exist in exactly one place. A token surviving
-`clean()` is real historical evidence; everything else is noise, a dead target, or too
-stale to trust.
+Shared by `suggest_rules.py` and `bayes_classifier.py` (research.md D-001), so the seven
+data-quality criteria — first measured against real household books in issue #5 and
+validated there by `scripts/clean_bayes.py`'s standalone one-off cleanup, which predates
+this module and keeps its own separate copy of the same criteria rather than importing
+this one — exist in exactly one place for these two callers. A token surviving `clean()`
+is real historical evidence; everything else is noise, a dead target, or too stale to trust.
 """
 
 import re
@@ -53,10 +54,18 @@ def clean(
 def _merge_tokens(
     bayes: Mapping[str, Mapping[str, Mapping[str, int]]],
 ) -> dict[str, dict[str, int]]:
+    """Merge token counts across bank accounts, folding case so the same real-world word
+    seen under two different casings (e.g. an older "Woolworths" import next to a newer
+    "WOOLWORTHS" one) is one piece of evidence, not two — `bayes_classifier.classify`'s
+    MIN_DISTINCT_TOKENS margin exists to require independent evidence, which case variants
+    of one word are not."""
+    first_seen: dict[str, str] = {}  # casefolded -> first original-cased spelling
     merged: dict[str, dict[str, int]] = {}
     for token_counts in bayes.values():
         for token, target_counts in token_counts.items():
-            totals = merged.setdefault(token, {})
+            key = token.casefold()
+            display = first_seen.setdefault(key, token)
+            totals = merged.setdefault(display, {})
             for target_guid, count in target_counts.items():
                 totals[target_guid] = totals.get(target_guid, 0) + count
     return merged
