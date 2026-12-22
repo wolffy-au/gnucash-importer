@@ -1,0 +1,25 @@
+@startuml
+title State machine: one row's categorisation outcome (FR-006, FR-007)
+
+[*] --> Uncategorised
+
+Uncategorised --> RuleMatched : explicit --rules\npattern matches
+Uncategorised --> BayesEvaluated : no rule matched,\nmethod enabled
+
+BayesEvaluated --> BayesMatched : one account leads\nby the defined margin
+BayesEvaluated --> Imbalance : tied, weak,\nor no evidence
+
+RuleMatched --> [*]
+BayesMatched --> [*]
+Imbalance --> [*]
+
+note right of RuleMatched
+  Explicit rule always wins;
+  this method never runs here (FR-006)
+end note
+
+note right of Imbalance
+  Identical to today's
+  no-match behaviour (FR-005)
+end note
+@enduml

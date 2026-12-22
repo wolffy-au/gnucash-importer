@@ -1,0 +1,72 @@
+@startuml package-modules
+title Package diagram - adds bayes_cleanup, bayes_classifier and bayes_accuracy
+skinparam packageStyle rectangle
+
+package "src.gnucash_importer" as App {
+  package "parsers" as AppParsers {
+  }
+  class cli
+  class book
+  class models
+  class errors
+  class duplicate
+  class reconcile
+  class import_write
+  class summary
+  class mapping
+  class transfer
+  class rules
+  class suggest_rules
+  class bayes_cleanup
+  class bayes_classifier
+  class bayes_accuracy
+}
+
+package "tests" as Tests {
+  class test_bayes_cleanup
+  class test_bayes_classifier
+  class test_bayes_accuracy
+  class test_cli
+  class test_suggest_rules
+  package "fixtures" as Fixtures {
+  }
+}
+
+package "external" as External {
+  class defusedxml
+  class "stdlib decimal/datetime" as Stdlib
+}
+
+App ..> External : depends on
+Tests ..> App : exercises
+Tests ..> Fixtures : uses synthetic data
+bayes_cleanup ..> book : BookAccounts
+bayes_cleanup ..> Stdlib : date arithmetic (24-month cutoff)
+bayes_classifier ..> bayes_cleanup
+bayes_classifier ..> models
+bayes_accuracy ..> bayes_cleanup
+bayes_accuracy ..> bayes_classifier
+bayes_accuracy ..> book : ExistingTransaction history
+bayes_accuracy ..> models : RetrospectiveOutcome, RetrospectiveReport
+suggest_rules ..> bayes_cleanup : reuses the same seven criteria
+
+note bottom of bayes_cleanup
+  Moved out of suggest_rules (research.md
+  D-001): the five original criteria plus
+  the two recency criteria scripts/clean_bayes.py
+  added, now in exactly one place.
+end note
+
+note bottom of bayes_classifier
+  New module (D-002): scoring and the
+  margin decision, kept separate from
+  suggest_rules's human-reviewed-TOML job.
+end note
+
+note bottom of bayes_accuracy
+  New module, its own CLI subcommand:
+  leave-one-out retrospective check
+  (research.md D-008), never wired into
+  import's own code path.
+end note
+@enduml

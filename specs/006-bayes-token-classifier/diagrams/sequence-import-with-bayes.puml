@@ -1,0 +1,38 @@
+@startuml
+title Sequence: one import run, with combined-evidence Bayesian categorisation (FR-001..FR-004, FR-008)
+
+actor User
+participant "cli" as CLI
+participant "rules\n(RuleSet)" as Rules
+participant "bayes classifier" as Bayes
+participant "book" as Book
+participant "import_write" as Write
+
+User -> CLI: import EXPORT --book BOOK
+CLI -> Rules: validate_rules() [if --rules given]
+CLI -> Book: load raw import-map-bayes data
+CLI -> Bayes: clean history (FR-003)
+
+loop each row not paired as a transfer
+  CLI -> Rules: match(row.narrative)
+  alt rule matched
+    Rules --> CLI: CategoryRule
+  else no rule matched, method enabled
+    CLI -> Bayes: score(row, cleaned history)
+    alt one account leads by margin
+      Bayes --> CLI: target account
+    else tied / weak / no evidence
+      Bayes --> CLI: None
+      CLI -> Book: Imbalance guid for row's currency
+    end
+  else method disabled (opt-out)
+    CLI -> Book: Imbalance guid for row's currency
+  end
+end
+
+CLI -> User: dry-run preview\n(rule / bayes / Imbalance, distinct)
+opt "--apply" passed
+  CLI -> Write: write batch
+  Write --> CLI: written
+end
+@enduml

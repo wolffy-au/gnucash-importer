@@ -1,0 +1,27 @@
+@startuml
+title Activity: per-row categorisation decision (FR-001..FR-006, FR-008)
+
+start
+:Take next row not claimed\nby an explicit --rules match;
+
+if (Opt-out flag passed?) then (yes)
+  :Post row to Imbalance\n(unchanged behaviour);
+  stop
+else (no)
+endif
+
+:Clean the book's raw import-map-bayes\ndata in-memory (FR-003);
+:Score every candidate account by combining\nevidence of every surviving token (FR-002);
+
+if (One account's score leads every\nother candidate by the defined margin?) then (yes)
+  :Categorise row to that account,\nattributed to this method;
+  stop
+else (no / tied / no evidence)
+  :Post row to Imbalance\n(same as before this feature);
+  note right
+    Never guesses on a close call
+    or weak/absent evidence (FR-005)
+  end note
+  stop
+endif
+@enduml

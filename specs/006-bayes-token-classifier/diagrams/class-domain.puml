@@ -1,0 +1,32 @@
+@startuml
+title Class (conceptual): combined-evidence Bayesian categorisation domain (FR-002..FR-004, FR-009)
+
+class "Candidate Account Score" as Score {
+  row
+  candidate account
+  combined score
+}
+
+class "Categorisation Outcome" as Outcome {
+  row
+  source: rule | bayes | none
+  target account
+}
+
+class "Retrospective Accuracy Report" as Report {
+  evaluated transaction count
+  correct count
+  incorrect count
+  too-little-history flag
+}
+
+class "Cleaned Bayesian Token" as Token {
+  token text
+  per-account counts
+}
+
+Score "many" --> "1" Outcome : decides
+Outcome --> "1" Score : (bayes-sourced outcomes only)
+Report "1" o-- "many" Outcome : re-evaluates historical
+Score "many" --> "many" Token : combines evidence of
+@enduml
