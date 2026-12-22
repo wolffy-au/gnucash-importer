@@ -1,0 +1,71 @@
+@startuml component-modules
+title Component diagram - adds bayes_cleanup, bayes_classifier and bayes_accuracy modules
+skinparam componentStyle rectangle
+
+package "gnucash_importer" {
+  [cli] as CLI
+  [book] as Book
+  [models] as Models
+  [errors] as Errors
+  [duplicate] as Duplicate
+  [reconcile] as Reconcile
+  [import_write] as ImportWrite
+  [summary] as Summary
+  [mapping] as Mapping
+  [parsers] as Parsers
+  [transfer] as Transfer
+  [rules] as Rules
+  [suggest_rules] as SuggestRules
+  [bayes_cleanup] as BayesCleanup
+  [bayes_classifier] as BayesClassifier
+  [bayes_accuracy] as BayesAccuracy
+}
+
+component "defusedxml" as DefusedXml
+
+CLI --> Parsers : parse export rows
+CLI --> Mapping : resolve accounts
+CLI --> Book : read existing splits/transactions/bayes data
+CLI --> Duplicate : classify rows
+CLI --> Transfer : find transfer pairs among NEW rows
+CLI --> Rules : load, validate, match rules
+CLI --> BayesClassifier : classify unpaired, unmatched rows (research.md D-002)
+CLI --> BayesAccuracy : bayes-accuracy subcommand
+CLI --> Reconcile : compare balances
+CLI --> ImportWrite : preview / apply
+CLI --> Summary : masked output
+CLI --> Errors : exit codes
+CLI --> Models : CategorisationOutcome, BayesMatch, RetrospectiveReport, ...
+
+BayesClassifier --> BayesCleanup : clean(bayes, accounts, existing, as_of)
+BayesClassifier --> Models : BayesMatch
+BayesAccuracy --> BayesCleanup : clean(...)
+BayesAccuracy --> BayesClassifier : classify(narrative, leave-one-out cleaned)
+BayesAccuracy --> Models : RetrospectiveOutcome, RetrospectiveReport
+SuggestRules --> BayesCleanup : clean(...) (research.md D-001)
+BayesCleanup --> Book : BookAccounts (dead-account check)
+
+Book --> DefusedXml : streaming read-only parse
+
+note right of BayesCleanup
+  Shared by suggest_rules,
+  bayes_classifier and bayes_accuracy
+  (research.md D-001): the seven
+  cleanup criteria exist in exactly
+  one place.
+end note
+
+note right of BayesClassifier
+  Scores every surviving token's
+  evidence (D-003); applies the
+  margin + distinct-token rule (D-004).
+  Never re-reads the book itself.
+end note
+
+note right of BayesAccuracy
+  Read-only; never writes. Applies
+  leave-one-out history per
+  transaction before calling
+  bayes_classifier (research.md D-008).
+end note
+@enduml

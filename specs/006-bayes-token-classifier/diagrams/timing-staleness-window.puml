@@ -1,0 +1,13 @@
+@startuml
+title Timing: a token's 24-month staleness window (FR-003)
+
+robust "Token: GREENFIELD GROCER" as Token
+
+Token has Fresh,Stale
+
+@0
+Token is Fresh
+
+@24
+Token is Stale
+@enduml

@@ -1,0 +1,38 @@
+@startuml
+title Class (design-level): new and extended types (data-model.md)
+
+class BayesMatch {
+  target_account: BookAccount
+  score: int
+  runner_up_score: int
+}
+
+class CategorisationOutcome {
+  row: ImportedTransaction
+  matched_rule: CategoryRule | None
+  bayes_match: BayesMatch | None
+  target_account_guid: str
+}
+
+class RetrospectiveOutcome {
+  transaction: ExistingTransaction
+  actual_account_guid: str | None
+  proposed: BayesMatch | None
+  outcome: "correct"|"wrong"|"declined"|"not_comparable"
+}
+
+class RetrospectiveReport {
+  outcomes: tuple
+  evaluated_count: int
+  attempted_count: int
+  correct_count: int
+  wrong_count: int
+  declined_count: int
+  not_comparable_count: int
+  too_little_history: bool
+}
+
+CategorisationOutcome *-- "0..1" BayesMatch : bayes_match
+RetrospectiveOutcome *-- "0..1" BayesMatch : proposed
+RetrospectiveReport *-- "many" RetrospectiveOutcome : outcomes
+@enduml

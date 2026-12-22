@@ -1,0 +1,23 @@
+@startuml
+title Use cases: combined-evidence Bayesian categorisation (FR-001..FR-004, FR-009)
+
+left to right direction
+
+actor "User" as user
+
+rectangle "gnucash-importer" {
+  usecase "Import export" as UC1
+  usecase "Apply explicit rule" as UC2
+  usecase "Score candidate accounts\nfrom book's own history" as UC3
+  usecase "Post to Imbalance\n(no rule, no clear score)" as UC4
+  usecase "Run retrospective\naccuracy check" as UC5
+  usecase "Report accuracy rate" as UC6
+}
+
+user --> UC1
+UC1 .> UC2 : <<include>>
+UC2 .> UC3 : <<extend>>\n(no rule matched)
+UC3 .> UC4 : <<extend>>\n(no account leads by margin)
+user --> UC5
+UC5 .> UC6 : <<include>>
+@enduml

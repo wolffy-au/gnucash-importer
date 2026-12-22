@@ -1,0 +1,29 @@
+@startuml
+title Object: a worked example, clear leader vs. ambiguous (User Stories 1 & 2)
+
+object "row: GREENFIELD GROCER 0441" as Row1
+object "score: Expenses:Groceries" as S1A
+object "score: Expenses:Dining" as S1B
+object "outcome: BayesMatched" as O1
+
+Row1 --> S1A : combined score = 42
+Row1 --> S1B : combined score = 3
+S1A --> O1 : leads by margin
+O1 : target = Expenses:Groceries
+
+object "row: SPRING CAFE 221" as Row2
+object "score: Expenses:Dining" as S2A
+object "score: Expenses:Travel" as S2B
+object "outcome: Imbalance" as O2
+
+Row2 --> S2A : combined score = 9
+Row2 --> S2B : combined score = 8
+S2A --> O2 : within margin of S2B
+O2 : target = Imbalance-USD
+note right of O2
+  "Spring" fragment alone looked
+  decisive historically; combining
+  every token's evidence reveals
+  the tie (edge case, no guess)
+end note
+@enduml
