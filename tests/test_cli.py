@@ -13,7 +13,7 @@ import pytest
 
 import gnucash_importer.cli as cli_module
 from fixtures import parser_book as pb
-from gnucash_importer.book import load_book_accounts, load_existing_transactions
+from gnucash_importer.book import BookAccounts, load_book_accounts, load_existing_transactions
 from gnucash_importer.cli import main
 from gnucash_importer.errors import BookError, Problem
 from gnucash_importer.import_write import apply_import
@@ -2329,7 +2329,7 @@ def test_bayes_accuracy_breaks_down_wrong_outcomes_by_actual_account() -> None:
         code=None,
         placeholder=False,
     )
-    accounts = cli_module.BookAccounts(
+    accounts = BookAccounts(
         by_guid={a.guid: a for a in (groceries, dining, spare)}, csv_account_map={}
     )
 
