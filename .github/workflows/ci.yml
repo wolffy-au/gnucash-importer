@@ -56,7 +56,7 @@ jobs:
         # Skipped on fork PRs: SONAR_TOKEN isn't passed to workflows triggered by a fork's
         # pull_request event, so the scan step below can't run there either.
         if: ${{ !github.event.pull_request.head.repo.fork }}
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
